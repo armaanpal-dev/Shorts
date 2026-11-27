@@ -10,7 +10,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text)}
 h1,h2,h3,h4,.shortlist-brand{font-family:Manrope,sans-serif;color:var(--text)}
 .hero h2,#title{color:var(--text)}
 .app{background:var(--bg)}#main{background:var(--bg);border:1px solid var(--line)}
-.topbar{background:#101214ee}.topbar.stuck{border-color:var(--line)}
+.topbar{background:var(--bg);z-index:20}.topbar.stuck{border-color:var(--line)}
 .side{background:var(--bg)}.shortlist-brand{color:var(--text)}.shortlist-brand span,.shortlist-brand em{color:var(--brand)}
 .nav-item.on,.nav-item.on svg,.nav-item.on .count{background:var(--brand);color:var(--on-brand)}
 .composer,.card,.panel,.ob,.job,.set-sec,dialog,.pop,.pick-menu,.chprev{background:var(--panel);border-color:var(--line);color:var(--text)}

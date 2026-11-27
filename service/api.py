@@ -17,6 +17,7 @@ from service.accounts import Accounts
 from service import cloud_storage
 from service import llm
 from service.channel_research import Research
+from service.channel_planner import ConfirmNeeded, Planner, PlannerBusy
 from service.automatic_uploads import AutomaticUploads, settings as automatic_settings
 
 log = logging.getLogger('shortlist')
@@ -30,6 +31,7 @@ class API:
         self.youtube_connections = youtube.Connections()
         self.accounts = Accounts(self.store)
         self.channel_research = Research(self.store)
+        self.planner = Planner(self.store)
         self.automatic = AutomaticUploads(self.store,self.youtube_connections,self.youtube)
 
     def __call__(self, env, start_response):
@@ -94,6 +96,57 @@ class API:
                 focus=raw.get('focus','')
                 if not isinstance(focus,str) or len(focus)>120 or re.search(r'[\r\n<>]',focus): raise ValueError('Channel focus must be one line of at most 120 characters.')
                 return respond('200 OK',self.channel_research.start(connection,focus,raw.get('refresh',False)))
+            if path.startswith('/api/planner/'):
+                owner = None
+                if path != '/api/planner/estimate':
+                    owner = self.planner_owner(env)
+                    if not owner:
+                        return respond('401 Unauthorized', {'error': 'Missing or invalid planner token.'})
+                if path == '/api/planner/packages' and method == 'GET':
+                    return respond('200 OK', {'packages': self.planner.list(owner)})
+                if method == 'POST' and path in ('/api/planner/estimate', '/api/planner/start', '/api/planner/status', '/api/planner/packages', '/api/planner/packages/delete'):
+                    raw = self.body(env)
+                    if path in ('/api/planner/estimate', '/api/planner/start'):
+                        interest = raw.get('interest', '')
+                        if not isinstance(interest, str) or len(interest) > 120 or re.search(r'[\r\n<>]', interest): raise ValueError('Interest must be one line of at most 120 characters.')
+                        if path.endswith('/estimate'): return respond('200 OK', self.planner.estimate(interest))
+                        client = self.client_hash(env)
+                        now = time.time()
+                        with self.store.connect() as db:
+                            db.execute('BEGIN IMMEDIATE')
+                            total = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE created>?', (now - 86400,)).fetchone()[0] + db.execute('SELECT COUNT(*) FROM channel_research_tasks WHERE created>?', (now - 86400,)).fetchone()[0]
+                            own = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE client=? AND created>?', (client, now - 86400)).fetchone()[0]
+                            if total >= int(os.getenv('AI_RESEARCH_DAILY_LIMIT', '20')) or own >= int(os.getenv('AI_RESEARCH_CHANNEL_LIMIT', '8')):
+                                raise LimitError('The daily AI planning limit has been reached.')
+                            db.execute('INSERT INTO niche_ai_requests VALUES(?,?)', (client, now))
+                        try:
+                            started = self.planner.start(interest, raw.get('confirm') is True, owner)
+                            return respond('200 OK', started)
+                        except BaseException as exc:
+                            # A failed start must not consume quota: release the slot reserved above.
+                            with self.store.connect() as db:
+                                db.execute('DELETE FROM niche_ai_requests WHERE client=? AND created=?', (client, now))
+                            if isinstance(exc, ConfirmNeeded):
+                                return respond('409 Conflict', {'error': str(exc), 'percent': exc.percent, 'needs_confirm': True})
+                            if isinstance(exc, PlannerBusy):
+                                raise LimitError(str(exc))
+                            raise
+                    if path == '/api/planner/status':
+                        task = raw.get('task_id')
+                        if not isinstance(task, str) or not re.fullmatch(r'[a-f0-9]{32}', task): raise ValueError('Invalid planner request.')
+                        result = self.planner.status(task, owner)
+                        return respond('200 OK', result) if result else respond('404 Not Found', {'error': 'Plan not found.'})
+                    package_id = raw.get('id')
+                    if path.endswith('/delete') or package_id is not None:
+                        if not isinstance(package_id, str) or not re.fullmatch(r'[a-f0-9]{32}', package_id): raise ValueError('Invalid package id.')
+                    if path.endswith('/delete'):
+                        if not self.planner.delete(package_id, owner):
+                            return respond('404 Not Found', {'error': 'Package not found.'})
+                        return respond('200 OK', {'ok': True})
+                    name, package = raw.get('name'), raw.get('package')
+                    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80: raise ValueError('Name must be 1 to 80 characters.')
+                    if not isinstance(package, dict) or len(json.dumps(package)) > 200_000: raise ValueError('Invalid channel package.')
+                    return respond('200 OK', {'id': self.planner.save(package, name.strip(), package_id, owner)})
             if path=='/api/ai/niche-plan' and method=='POST':
                 raw=self.body(env)
                 niche=raw.get('niche','')
@@ -101,10 +154,7 @@ class API:
                 if not isinstance(niche,str) or not 1<=len(niche)<=120 or re.search(r'[\r\n<>]',niche) or not isinstance(sources,list) or len(sources)>6 or any(not isinstance(s,str) or len(s)>250 for s in sources):
                     raise ValueError('Invalid niche planning request.')
                 if not llm.available(): raise llm.AIError('AI planning is not enabled by the studio owner yet.')
-                ip=env.get('REMOTE_ADDR','unknown')
-                if os.getenv('TRUST_CLOUDFLARE','false').lower()=='true' and ip in ('127.0.0.1','::1'): ip=env.get('HTTP_CF_CONNECTING_IP',ip)
-                elif os.getenv('TRUST_PROXY','false').lower()=='true': ip=env.get('HTTP_X_FORWARDED_FOR',ip).split(',')[-1].strip()
-                client=hashlib.sha256(ip.encode()).hexdigest()
+                client=self.client_hash(env)
                 cache_key='ai-niche:'+hashlib.sha256(json.dumps([client,niche,sources],sort_keys=True).encode()).hexdigest()
                 cached=self.store.cached_research(cache_key)
                 if cached: return respond('200 OK',cached)
@@ -290,6 +340,20 @@ class API:
         except Exception:
             log.exception('Request failed for %s', path)
             return respond('500 Internal Server Error', {'error': 'The service could not complete this request. Please try again.'})
+
+    @staticmethod
+    def planner_owner(env):
+        token = env.get('HTTP_AUTHORIZATION', '').removeprefix('Bearer ')
+        return hashlib.sha256(token.encode()).hexdigest() if re.fullmatch(r'[A-Za-z0-9_-]{32,128}', token) else ''
+
+    @staticmethod
+    def client_hash(env):
+        ip = env.get('REMOTE_ADDR', 'unknown')
+        if os.getenv('TRUST_CLOUDFLARE', 'false').lower() == 'true' and ip in ('127.0.0.1', '::1'):
+            ip = env.get('HTTP_CF_CONNECTING_IP', ip)
+        elif os.getenv('TRUST_PROXY', 'false').lower() == 'true':
+            ip = env.get('HTTP_X_FORWARDED_FOR', ip).split(',')[-1].strip()
+        return hashlib.sha256(ip.encode()).hexdigest()
 
     @staticmethod
     def body(env):

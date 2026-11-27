@@ -69,9 +69,18 @@ class Store:
                 CREATE TABLE IF NOT EXISTS workspace_projects (
                     workspace TEXT NOT NULL, job TEXT NOT NULL, created REAL NOT NULL,
                     PRIMARY KEY(workspace,job));
+                CREATE TABLE IF NOT EXISTS planner_tasks (
+                    id TEXT PRIMARY KEY, interest TEXT, created REAL, updated REAL, status TEXT, message TEXT, result TEXT, owner TEXT);
+                CREATE TABLE IF NOT EXISTS channel_packages (
+                    id TEXT PRIMARY KEY, name TEXT, created REAL, updated REAL, package TEXT, channel_id TEXT, owner TEXT);
                 CREATE TABLE IF NOT EXISTS workspace_project_access (
                     token_hash TEXT PRIMARY KEY, workspace TEXT NOT NULL, job TEXT NOT NULL, expires REAL NOT NULL);
             ''')
+            for table in ('planner_tasks', 'channel_packages'):
+                if self.database_url:
+                    db.execute('ALTER TABLE %s ADD COLUMN IF NOT EXISTS owner TEXT' % table)
+                elif 'owner' not in [r[1] for r in db.execute('PRAGMA table_info(%s)' % table).fetchall()]:
+                    db.execute('ALTER TABLE %s ADD COLUMN owner TEXT' % table)
 
     @contextmanager
     def connect(self):
