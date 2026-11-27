@@ -77,6 +77,9 @@ class Store:
                     channel_id TEXT NOT NULL, owner TEXT NOT NULL, updated REAL, profile TEXT, PRIMARY KEY(channel_id, owner));
                 CREATE TABLE IF NOT EXISTS suggestion_batches (
                     id TEXT PRIMARY KEY, owner TEXT, channel_id TEXT, created REAL, updated REAL, size INT, status TEXT, message TEXT, result TEXT);
+                CREATE TABLE IF NOT EXISTS schedule_slots (
+                    id TEXT PRIMARY KEY, owner TEXT, channel_id TEXT, job TEXT, clip INT, publish_at TEXT, state TEXT,
+                    message TEXT, video_id TEXT, metadata TEXT, created REAL, updated REAL);
                 CREATE TABLE IF NOT EXISTS workspace_project_access (
                     token_hash TEXT PRIMARY KEY, workspace TEXT NOT NULL, job TEXT NOT NULL, expires REAL NOT NULL);
             ''')
