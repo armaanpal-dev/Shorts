@@ -128,7 +128,7 @@ function poll(task) {
 }
 
 function badge(status) {
-  if (status === 'free') return '<span class="pl-badge free">appears free</span>';
+  if (status === 'appears_free') return '<span class="pl-badge free">appears free</span>';
   if (status === 'taken') return '<span class="pl-badge taken">taken</span>';
   return '<span class="pl-badge unknown">couldn\'t check</span>';
 }

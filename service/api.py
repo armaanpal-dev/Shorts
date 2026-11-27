@@ -113,19 +113,24 @@ class API:
                         client = self.client_hash(env)
                         now = time.time()
                         with self.store.connect() as db:
+                            db.execute('BEGIN IMMEDIATE')
                             total = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE created>?', (now - 86400,)).fetchone()[0] + db.execute('SELECT COUNT(*) FROM channel_research_tasks WHERE created>?', (now - 86400,)).fetchone()[0]
                             own = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE client=? AND created>?', (client, now - 86400)).fetchone()[0]
-                        if total >= int(os.getenv('AI_RESEARCH_DAILY_LIMIT', '20')) or own >= int(os.getenv('AI_RESEARCH_CHANNEL_LIMIT', '8')):
-                            raise LimitError('The daily AI planning limit has been reached.')
+                            if total >= int(os.getenv('AI_RESEARCH_DAILY_LIMIT', '20')) or own >= int(os.getenv('AI_RESEARCH_CHANNEL_LIMIT', '8')):
+                                raise LimitError('The daily AI planning limit has been reached.')
+                            db.execute('INSERT INTO niche_ai_requests VALUES(?,?)', (client, now))
                         try:
                             started = self.planner.start(interest, raw.get('confirm') is True, owner)
-                            with self.store.connect() as db:
-                                db.execute('INSERT INTO niche_ai_requests VALUES(?,?)', (client, now))
                             return respond('200 OK', started)
-                        except ConfirmNeeded as exc:
-                            return respond('409 Conflict', {'error': str(exc), 'percent': exc.percent, 'needs_confirm': True})
-                        except PlannerBusy as exc:
-                            raise LimitError(str(exc))
+                        except BaseException as exc:
+                            # A failed start must not consume quota: release the slot reserved above.
+                            with self.store.connect() as db:
+                                db.execute('DELETE FROM niche_ai_requests WHERE client=? AND created=?', (client, now))
+                            if isinstance(exc, ConfirmNeeded):
+                                return respond('409 Conflict', {'error': str(exc), 'percent': exc.percent, 'needs_confirm': True})
+                            if isinstance(exc, PlannerBusy):
+                                raise LimitError(str(exc))
+                            raise
                     if path == '/api/planner/status':
                         task = raw.get('task_id')
                         if not isinstance(task, str) or not re.fullmatch(r'[a-f0-9]{32}', task): raise ValueError('Invalid planner request.')

@@ -27,6 +27,9 @@ class NormalizeTests(unittest.TestCase):
     def test_leading_or_trailing_dash_is_allowed(self):
         self.assertEqual(handles.normalize('-abc_'), '-abc_')
 
+    def test_trailing_newline_is_invalid(self):
+        self.assertIsNone(handles.normalize('abc\n'))
+
     def test_non_string_is_invalid(self):
         self.assertIsNone(handles.normalize(None))
 

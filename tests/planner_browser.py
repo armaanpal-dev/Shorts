@@ -23,7 +23,7 @@ PACKAGE = {
     'formula': {'topics': ['Opening traps', 'Puzzles'], 'title_patterns': ['I tried X for 30 days'],
                 'video_length': '8-12 minutes', 'posting_rhythm': '3 per week', 'thumbnail_style': 'Big board, one arrow',
                 'evidence': []},
-    'names': [{'name': 'Pawn Steps', 'handle': 'pawnsteps', 'handle_status': 'free', 'reason': 'Friendly and short'},
+    'names': [{'name': 'Pawn Steps', 'handle': 'pawnsteps', 'handle_status': 'appears_free', 'reason': 'Friendly and short'},
               {'name': 'Check Mate Kid', 'handle': 'checkmatekid', 'handle_status': 'taken', 'reason': ''},
               {'name': 'Board Basics', 'handle': 'boardbasics', 'handle_status': 'unknown', 'reason': ''}],
     'description': 'Learn chess one small step at a time.', 'keywords': ['chess', 'beginner chess', 'chess puzzles'],

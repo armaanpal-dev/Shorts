@@ -13,7 +13,7 @@ def normalize(handle):
     if value.startswith('@'):
         value = value[1:]
     value = value.lower()
-    if not HANDLE_PATTERN.match(value) or value.startswith('.') or value.endswith('.'):
+    if not HANDLE_PATTERN.fullmatch(value) or value.startswith('.') or value.endswith('.'):
         return None
     return value
 
