@@ -122,22 +122,13 @@ class API:
                         interest = raw.get('interest', '')
                         if not isinstance(interest, str) or len(interest) > 120 or re.search(r'[\r\n<>]', interest): raise ValueError('Interest must be one line of at most 120 characters.')
                         if path.endswith('/estimate'): return respond('200 OK', self.planner.estimate(interest))
-                        client = self.client_hash(env)
-                        now = time.time()
-                        with self.store.connect() as db:
-                            db.execute('BEGIN IMMEDIATE')
-                            total = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE created>?', (now - 86400,)).fetchone()[0] + db.execute('SELECT COUNT(*) FROM channel_research_tasks WHERE created>?', (now - 86400,)).fetchone()[0]
-                            own = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE client=? AND created>?', (client, now - 86400)).fetchone()[0]
-                            if total >= int(os.getenv('AI_RESEARCH_DAILY_LIMIT', '20')) or own >= int(os.getenv('AI_RESEARCH_CHANNEL_LIMIT', '8')):
-                                raise LimitError('The daily AI planning limit has been reached.')
-                            db.execute('INSERT INTO niche_ai_requests VALUES(?,?)', (client, now))
+                        client, now = self._reserve_ai_start(env, 'The daily AI planning limit has been reached.')
                         try:
                             started = self.planner.start(interest, raw.get('confirm') is True, owner)
                             return respond('200 OK', started)
                         except BaseException as exc:
                             # A failed start must not consume quota: release the slot reserved above.
-                            with self.store.connect() as db:
-                                db.execute('DELETE FROM niche_ai_requests WHERE client=? AND created=?', (client, now))
+                            self._release_ai_start(client, now)
                             if isinstance(exc, ConfirmNeeded):
                                 return respond('409 Conflict', {'error': str(exc), 'percent': exc.percent, 'needs_confirm': True})
                             if isinstance(exc, PlannerBusy):
@@ -188,21 +179,12 @@ class API:
                     if path == '/api/suggestions/latest':
                         result = self.suggestions.latest(connection['channel']['id'], owner)
                         return respond('200 OK', result) if result else respond('404 Not Found', {'error': 'No suggestions yet.'})
-                    client = self.client_hash(env)
-                    now = time.time()
-                    with self.store.connect() as db:
-                        db.execute('BEGIN IMMEDIATE')
-                        total = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE created>?', (now - 86400,)).fetchone()[0] + db.execute('SELECT COUNT(*) FROM channel_research_tasks WHERE created>?', (now - 86400,)).fetchone()[0]
-                        own = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE client=? AND created>?', (client, now - 86400)).fetchone()[0]
-                        if total >= int(os.getenv('AI_RESEARCH_DAILY_LIMIT', '20')) or own >= int(os.getenv('AI_RESEARCH_CHANNEL_LIMIT', '8')):
-                            raise LimitError('The daily AI suggestion limit has been reached.')
-                        db.execute('INSERT INTO niche_ai_requests VALUES(?,?)', (client, now))
+                    client, now = self._reserve_ai_start(env, 'The daily AI suggestion limit has been reached.')
                     try:
                         return respond('200 OK', self.suggestions.start(connection, owner, size, raw.get('confirm') is True))
                     except BaseException as exc:
                         # A failed start must not consume quota: release the slot reserved above.
-                        with self.store.connect() as db:
-                            db.execute('DELETE FROM niche_ai_requests WHERE client=? AND created=?', (client, now))
+                        self._release_ai_start(client, now)
                         if isinstance(exc, ConfirmNeeded):
                             return respond('409 Conflict', {'error': str(exc), 'percent': exc.percent, 'needs_confirm': True})
                         if isinstance(exc, PlannerBusy):
@@ -465,6 +447,23 @@ class API:
                 meta = json.loads(row['metadata'] or '{}')
                 meta.update(flags)
                 db.execute('UPDATE schedule_slots SET metadata=? WHERE id=?', (json.dumps(meta), slot_id))
+
+    def _reserve_ai_start(self, env, message):
+        """Reserve one AI start slot against the shared daily and per-client limits; returns (client, now)."""
+        client, now = self.client_hash(env), time.time()
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            total = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE created>?', (now - 86400,)).fetchone()[0] + db.execute('SELECT COUNT(*) FROM channel_research_tasks WHERE created>?', (now - 86400,)).fetchone()[0]
+            own = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE client=? AND created>?', (client, now - 86400)).fetchone()[0]
+            if total >= int(os.getenv('AI_RESEARCH_DAILY_LIMIT', '20')) or own >= int(os.getenv('AI_RESEARCH_CHANNEL_LIMIT', '8')):
+                raise LimitError(message)
+            db.execute('INSERT INTO niche_ai_requests VALUES(?,?)', (client, now))
+        return client, now
+
+    def _release_ai_start(self, client, now):
+        # A failed start must not consume quota.
+        with self.store.connect() as db:
+            db.execute('DELETE FROM niche_ai_requests WHERE client=? AND created=?', (client, now))
 
     @staticmethod
     def planner_owner(env):

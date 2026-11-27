@@ -94,22 +94,19 @@ class PickApiTests(unittest.TestCase):
                 self.assertEqual(self.call('/api/suggestions/start', {'connection_id': 'c', 'size': 7})['code'], 200)
                 self.assertEqual(self.call('/api/suggestions/start', {'connection_id': 'c', 'size': 7})['code'], 429)
 
-    def test_status(self):
-        task = 'b' * 32
-        with patch.object(suggestions.Suggestions, 'status', return_value={'status': 'processing', 'message': 'm', 'result': None}) as m:
-            self.assertEqual(self.call('/api/suggestions/status', {'task_id': task})['code'], 200)
-        m.assert_called_once_with(task, OWNER1)
-        with patch.object(suggestions.Suggestions, 'status', return_value=None):
-            self.assertEqual(self.call('/api/suggestions/status', {'task_id': task}, token=T2)['code'], 404)
+    def test_status_and_latest_are_owner_scoped(self):
+        task = self.api.suggestions.create_task('UC1', OWNER1, 7)
+        result = {'items': [1]}
+        with self.api.store.connect() as db:
+            db.execute('UPDATE suggestion_batches SET status=?,result=? WHERE id=?', ('complete', json.dumps(result), task))
+        r = self.call('/api/suggestions/status', {'task_id': task})
+        self.assertEqual((r['code'], r['body']['status'], r['body']['result']), (200, 'complete', result))
+        self.assertEqual(self.call('/api/suggestions/status', {'task_id': task}, token=T2)['code'], 404)
+        self.assertEqual(self.call('/api/suggestions/status', {'task_id': 'b' * 32})['code'], 404)
         self.assertEqual(self.call('/api/suggestions/status', {'task_id': 'nope'})['code'], 400)
-
-    def test_latest(self):
-        with patch.object(suggestions.Suggestions, 'latest', return_value={'items': []}) as m:
-            r = self.call('/api/suggestions/latest', {'connection_id': 'c'})
-        self.assertEqual((r['code'], r['body']), (200, {'items': []}))
-        m.assert_called_once_with('UC1', OWNER1)
-        with patch.object(suggestions.Suggestions, 'latest', return_value=None):
-            self.assertEqual(self.call('/api/suggestions/latest', {'connection_id': 'c'})['code'], 404)
+        r = self.call('/api/suggestions/latest', {'connection_id': 'c'})
+        self.assertEqual((r['code'], r['body']), (200, result))
+        self.assertEqual(self.call('/api/suggestions/latest', {'connection_id': 'c'}, token=T2)['code'], 404)
 
 
 if __name__ == '__main__':
