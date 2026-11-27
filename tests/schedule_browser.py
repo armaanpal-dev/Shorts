@@ -85,9 +85,16 @@ with tempfile.TemporaryDirectory() as tmp:
             else:
                 route.fulfill(status=429, json={'error': 'The daily limit for new projects has been reached.'})
         page.route('**/api/jobs', jobs_post)
-        page.route('**/api/jobs/*', lambda route: route.fulfill(json=job_result(route.request.url.rsplit('/', 1)[1])))
+        pending = {'n': 0}
+
+        def job_get(route):
+            job = route.request.url.rsplit('/', 1)[1]
+            if pending['n'] > 0:
+                pending['n'] -= 1
+                return route.fulfill(json={'id': job, 'status': 'processing', 'message': 'Making', 'progress': {'current': 2, 'total': 6}})
+            route.fulfill(json=job_result(job))
+        page.route('**/api/jobs/*', job_get)
         page.route('**/clips/*/video*', lambda route: route.fulfill(status=200, body=b'', content_type='video/mp4'))
-        page.route('**/api/schedule/validate', lambda route: route.fulfill(json={'ok': False, 'unreachable': [1, 2], 'shift_to': SHIFT, 'warnings': ['late']}))
         page.on('request', lambda r: saves.append(json.loads(r.post_data)) if r.url.endswith('/api/schedule/save') else None)
         page.goto(origin + '/#channel-planner')
 
@@ -131,6 +138,16 @@ with tempfile.TemporaryDirectory() as tmp:
         rec.click()
         expect(page.locator('#sc-table tbody tr').nth(1).locator('.sc-time')).to_have_value('20:00')
 
+        # Real validate (no fake): a past date on row 3 makes exactly that row unreachable.
+        row3 = page.locator('#sc-table tbody tr').nth(3).locator('.sc-date')
+        kept = row3.input_value()
+        row3.fill((date.today() - timedelta(days=1)).isoformat())
+        page.locator('#sc-check').click()
+        expect(page.locator('#sc-table tr.sc-bad')).to_have_count(1)
+        expect(page.locator('#sc-table tbody tr').nth(3)).to_have_class('sc-bad')
+        page.locator('#sc-table tbody tr').nth(3).locator('.sc-date').fill(kept)
+        page.route('**/api/schedule/validate', lambda route: route.fulfill(json={'ok': False, 'unreachable': [1, 2], 'shift_to': SHIFT, 'warnings': ['late']}))
+
         # Validate: red rows and the shift banner, which re-proposes from the new date.
         page.locator('#sc-check').click()
         expect(page.locator('#sc-table tr.sc-bad')).to_have_count(2)
@@ -169,6 +186,26 @@ with tempfile.TemporaryDirectory() as tmp:
         assert body['jobs'] == {j: 'tok-' + j for j in JOBS}, body['jobs']
         assert body['metadata'][f'{JOBS[0]}:0']['title'] == 'Alt title 1-0', body['metadata']
         assert len(body['slots']) == 6
+        # Reload: jobs and tokens come back from localStorage, unfinished ones resume polling, Schedule still saves.
+        stored = json.loads(page.evaluate("localStorage.getItem('make-jobs')"))
+        assert [j['id'] for j in stored] == JOBS and stored[0]['token'] == 'tok-' + JOBS[0], stored
+        pending['n'] = 2
+        page.reload()
+        expect(page.locator('.mk-job')).to_have_count(2)
+        expect(page.locator('.mk-clip')).to_have_count(6)
+        expect(page.locator('[data-pl-step="schedule"]')).to_be_enabled()
+        page.locator('#sc-tz').fill('UTC')
+        page.locator('#sc-start').fill(SHIFT)
+        page.locator('#sc-days').fill('2')
+        page.locator('#sc-per-day').fill('3')
+        page.locator('#sc-fill').click()
+        expect(page.locator('#sc-table tbody tr')).to_have_count(6)
+        page.locator('#sc-rights').check()
+        page.locator('input[name="sc-kids"][value="yes"]').check()
+        before = len(saves)
+        page.locator('#sc-save').click()
+        expect(page.locator('#sc-msg')).to_contain_text('Scheduled')
+        assert len(saves) == before + 1 and saves[-1]['jobs'] == {j: 'tok-' + j for j in JOBS} and saves[-1]['made_for_kids'] is True, saves[-1]
         assert not errors, errors
         browser.close()
 print('schedule browser OK')

@@ -977,6 +977,24 @@ function panels() {
   P.stepState('schedule', ready);
 }
 
+// ---- persistence: jobs and their tokens survive a reload (localStorage, with memory as the fallback) ----------------
+const KEEP_MS = 48 * 3600000;
+function persist() {
+  const rows = make.jobs.filter(j => j.id && j.status !== 'expired').map(j => ({id:j.id, token:j.token, channel:j.channel, channel_id:j.channelId || null, created:j.created, keepMs:j.keepMs || KEEP_MS,
+    count:j.count, item:{title:String(j.item.title || ''), url:String(j.item.url || ''), kind:j.item.kind, rights_confirmed:!!j.item.rights_confirmed}}));
+  try { localStorage.setItem('make-jobs', JSON.stringify(rows)); } catch {}
+}
+function restore() {
+  let rows = [];
+  try { rows = JSON.parse(localStorage.getItem('make-jobs') || '[]'); } catch {}
+  if (!Array.isArray(rows)) return [];
+  return rows.filter(r => r && /^[a-f0-9]{32}$/.test(r.id || '') && typeof r.token === 'string' && r.token.length <= 200 && r.item && typeof r.item.url === 'string'
+      && Date.now() - Number(r.created) < Math.min(KEEP_MS, Number(r.keepMs) || KEEP_MS))
+    .map(r => ({id:r.id, token:r.token, channel:typeof r.channel === 'string' ? r.channel : null, channelId:r.channel_id, created:Number(r.created), keepMs:r.keepMs, count:r.count,
+      item:r.item, status:'queued', message:'Checking on this Short…', clips:[], failures:0}));
+}
+const busyJobs = () => make.jobs.some(j => j.id && ['queued', 'processing'].includes(j.status));
+
 // ---- Make ----------------------------------------------------------------------------------------------------
 function queueSelection(selected) {
   const keep = make.jobs.filter(j => j.id);
@@ -1019,8 +1037,8 @@ async function startJobs() {
     if (ch?.connection_id) body.connection_id = ch.connection_id;
     try {
       const started = await request('/api/jobs', {method:'POST', body:JSON.stringify(body)}, null, 30000);
-      Object.assign(job, {channel:ch?.connection_id || null, id:started.id, token:started.token, status:started.status || 'queued', message:'In line to be made…', failures:0});
-      pollJob(job);
+      Object.assign(job, {channel:ch?.connection_id || null, channelId:ch?.channel_id || null, created:Date.now(), id:started.id, token:started.token, status:started.status || 'queued', message:'In line to be made…', failures:0});
+      persist(); pollJob(job);
     } catch (error) {
       if (error.status === 429) {
         for (const left of make.jobs.filter(j => !j.id)) { left.status = 'limit'; left.message = 'Not started yet.'; }
@@ -1039,6 +1057,7 @@ async function pollJob(job) {
     const data = await request('/api/jobs/' + job.id, {}, job);
     job.failures = 0;
     Object.assign(job, {status:data.status, message:data.message || '', progress:data.progress});
+    if (Number(data.expires_after_hours) > 0) { job.keepMs = Number(data.expires_after_hours) * 3600000; persist(); }
     if (data.status === 'complete') {
       job.message = 'Your Shorts are ready. Check the titles below.';
       job.clips = ((data.result || {}).clips || []).map((c, index) => {
@@ -1053,7 +1072,7 @@ async function pollJob(job) {
     renderJobs();
     if (!['failed', 'expired', 'cancelled'].includes(data.status)) setTimeout(() => pollJob(job), 4000);
   } catch (error) {
-    if (error.status === 404) { job.status = 'expired'; job.message = 'This project is no longer available.'; renderJobs(); return; }
+    if (error.status === 404) { job.status = 'expired'; job.message = 'This project is no longer available.'; persist(); renderJobs(); return; }
     job.failures = (job.failures || 0) + 1;
     if (job.failures >= 3) { job.message = 'Lost connection, retrying…'; renderJobs(); }
     setTimeout(() => pollJob(job), Math.min(30000, 4000 * job.failures));
@@ -1104,6 +1123,13 @@ const ampm = hhmm => { const [h, m] = String(hhmm).split(':').map(Number); retur
 const hourOf = h => { const n = parseInt(String(h), 10); return Number.isInteger(n) && n >= 0 && n <= 23 ? n : null; };
 
 // ---- Schedule ------------------------------------------------------------------------------------------------
+function recommendedAt(i, start, tz) {
+  if (!sched.best.length) return ['18:00', '20:00'][i % 2];
+  const h = sched.best[i % sched.best.length];
+  if (sched.bestTz === 'local') return `${String(h).padStart(2, '0')}:00`;
+  const [y, m, d] = start.split('-').map(Number);
+  return parts(Date.UTC(y, m - 1, d, h), tz).time;
+}
 function intIn(sel, low, high) { const n = Number($(sel).value); return Number.isInteger(n) && n >= low && n <= high ? n : null; }
 async function recommend(ch) {
   try {
@@ -1123,14 +1149,12 @@ async function fill() {
   if (!start) return $('#sc-msg').textContent = 'Choose a start date.';
   $('#sc-msg').textContent = 'Filling your schedule…';
   await recommend(ch);
-  const hours = sched.bestTz === 'local' ? sched.best : [];
-  const picked = [];
-  for (let i = 0; i < perDay; i++) picked.push(hours[i] !== undefined ? hours[i] : i ? (picked[i - 1] + 1) % 24 : 18);
-  const times = picked.map(h => `${String(h).padStart(2, '0')}:00`);
+  // Slot i of each day uses best_hours[i % len] (or the default 18:00/20:00); the chip shows the same time.
+  const times = Array.from({length:perDay}, (_, i) => recommendedAt(i, start, tz));
   try {
     const out = await P.call('/api/schedule/propose', {clips:clips().map(c => ({job:c.job.id, clip:c.clip.index})), start_date:start, days, per_day:perDay, times, tz, best_hours:sched.best, best_hours_tz:sched.bestTz});
     sched.tz = tz;
-    sched.rows = (out.slots || []).map((s, n) => ({key:n, job:s.job, clip:s.clip, recommended:/^\d\d:\d\d$/.test(s.recommended || '') ? s.recommended : '', ...parts(Date.parse(s.publish_at), tz)}));
+    sched.rows = (out.slots || []).map((s, n) => ({key:n, job:s.job, clip:s.clip, recommended:times[n % perDay], ...parts(Date.parse(s.publish_at), tz)}));
     $('#sc-msg').textContent = (out.warnings || []).join(' ');
     renderTable();
   } catch (error) { $('#sc-msg').textContent = error.message; }
@@ -1245,6 +1269,9 @@ function init() {
     if (event.target.closest('.sc-remove')) { sched.rows = sched.rows.filter(x => x !== r); renderTable(); }
   });
   window.addEventListener('shortlist-channel-change', event => { if (event.detail?.connected) loadStatus(); });
+  make.jobs = restore();
+  make.jobs.forEach(pollJob);
+  window.addEventListener('beforeunload', event => { if (busyJobs()) { event.preventDefault(); event.returnValue = ''; } });
   queueSelection(window.ShortlistFlow?.selected || []);
   if (channel()) { make.channel = channel().connection_id; loadStatus(); }
 }
