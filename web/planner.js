@@ -462,6 +462,8 @@ function startConnect() {
   if (!button.disabled) button.click();
 }
 function jump(target) { target.scrollIntoView({behavior:'smooth', block:'start'}); target.focus({preventScroll:true}); }
+// Shared with web/make-schedule.js (steps 4 and 5).
+window.ShortlistPlanner = {call, safeUrl, stepState, startConnect, jump};
 
 function initFlow() {
   $('#pl-channel').addEventListener('change', event => {

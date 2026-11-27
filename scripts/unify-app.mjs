@@ -17,7 +17,7 @@ const accountMain = account.match(/<main class="account-page">([\s\S]*?)<\/main>
   .replace(/<div class="account-heading">[\s\S]*?<\/div><a[\s\S]*?<\/a><\/div>/, '');
 markup = '<p id="analysis-message" class="notice error" role="alert" hidden></p><p id="service-status" class="status" role="status"><i></i>Connecting</p>' + markup;
 markup += `<section id="channel-library">${accountMain}</section>`;
-let controllers = (await Promise.all(['shared.js','app.js','planner.js','youtube.js','channel-ai.js','account.js'].map(n=>read('web/'+n)))).join('\n;\n');
+let controllers = (await Promise.all(['shared.js','app.js','planner.js','make-schedule.js','youtube.js','channel-ai.js','account.js'].map(n=>read('web/'+n)))).join('\n;\n');
 controllers = controllers.replace('function showError(message) {', 'function showError(message) { const banner=$("#analysis-message");banner.textContent=message;banner.hidden=!message;').replace('renderHistory(); }', 'renderHistory(); window.dispatchEvent(new CustomEvent("shortlist-projects-changed")); }')
   .replace("if (projects.length) openProject(projects.find(p=>p.id === new URLSearchParams(location.search).get('project')) || projects[0]);", '')
   .replace("$('#workspace').scrollIntoView({behavior:'smooth', block:'start'});", "navigate('analysis'); $('#workspace').scrollIntoView({behavior:'smooth', block:'start'});");

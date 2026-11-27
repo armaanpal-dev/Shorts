@@ -59,6 +59,35 @@
         <div id="pl-results" aria-live="polite"></div>
         <div class="pl-make-bar" id="pl-make-bar" hidden><span id="pl-count" role="status">0 selected</span><button type="button" id="pl-make" class="pl-primary" disabled>Make Shorts from 0 selected</button></div>
       </div>
+      <div id="pl-make-panel" class="pl-panel" tabindex="-1" hidden>
+        <span class="eyebrow">STEP 4 · MAKE</span><h2>Make your Shorts.</h2>
+        <p class="pl-hint">Choose how many Shorts to cut from each video, then start. You can edit every title and caption before scheduling.</p>
+        <div class="pl-make-settings"><label>Shortest clip<select id="mk-min"><option value="15">15 sec</option><option value="20" selected>20 sec</option><option value="30">30 sec</option></select></label><label>Longest clip<select id="mk-max"><option value="30">30 sec</option><option value="45">45 sec</option><option value="60" selected>60 sec</option><option value="90">90 sec</option></select></label><label>Framing<select id="mk-layout"><option value="Fit" selected>Fit (whole picture)</option><option value="Center crop">Center crop (fills the screen)</option></select></label></div>
+        <div id="mk-error" class="notice error" role="alert" hidden></div>
+        <div id="mk-jobs" aria-live="polite"></div>
+        <div class="pl-row"><button type="button" id="mk-start" class="pl-primary">Start making</button></div>
+        <div id="mk-clips"></div>
+      </div>
+      <div id="pl-schedule-panel" class="pl-panel" tabindex="-1" hidden>
+        <span class="eyebrow">STEP 5 · SCHEDULE</span><h2>Plan when each Short goes live.</h2>
+        <p class="pl-hint">Shorts upload as private and go public at the time you choose. Uploads only run while this app is open and your channel is connected.</p>
+        <div class="pl-sched-controls">
+          <label>Start date<input type="date" id="sc-start"></label>
+          <label>How many days (1–60)<input type="number" id="sc-days" min="1" max="60" value="7"></label>
+          <label><span>Shorts per day (1–5) <span class="pl-info" tabindex="0" role="button" aria-label="About Shorts per day" aria-describedby="sc-tip">i<span class="pl-tip" id="sc-tip" role="tooltip">YouTube lets this app upload about 5 videos a day; the rest upload on the following days.</span></span></span><input type="number" id="sc-per-day" min="1" max="5" value="1"></label>
+          <label>Time zone<input type="text" id="sc-tz" maxlength="64" autocomplete="off"></label>
+        </div>
+        <div class="pl-row"><button type="button" id="sc-fill" class="pl-primary">Fill schedule</button><span class="pl-msg" id="sc-msg" role="status"></span></div>
+        <div id="sc-banner" class="pl-warn" role="alert" hidden></div>
+        <div id="sc-table"></div>
+        <div id="sc-finish" hidden>
+          <fieldset class="pl-kids"><legend>Made for kids? (required by YouTube)</legend><label class="checkbox-row"><input type="radio" name="sc-kids" value="no"><span>No, it’s not made for kids</span></label><label class="checkbox-row"><input type="radio" name="sc-kids" value="yes"><span>Yes, it’s made for kids</span></label></fieldset>
+          <label class="checkbox-row"><input type="checkbox" id="sc-rights"><span>I have the rights to publish these Shorts</span></label>
+          <div class="pl-row"><button type="button" class="secondary" id="sc-check">Check schedule</button><button type="button" class="pl-primary" id="sc-save">Schedule 0 Shorts</button></div>
+          <div id="sc-error" class="notice error" role="alert" hidden></div>
+        </div>
+        <div id="sc-status"></div>
+      </div>
     </section>
     <section id="personal-research" class="personal-research" hidden aria-labelledby="personal-research-title">
       <span class="eyebrow">RESEARCH FOR YOUR CHANNEL</span><h2 id="personal-research-title">Find your next direction.</h2>
