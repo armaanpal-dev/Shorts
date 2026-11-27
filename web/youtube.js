@@ -34,8 +34,21 @@
       return true;
     } catch (_) {return false;}
   }
+  // Several channels per user: {channel_id: {connection_id, title, handle, thumbnail}} in yt-connections.
+  function connections() {
+    try {const map = JSON.parse(localStorage.getItem('yt-connections')); return map && typeof map === 'object' && !Array.isArray(map) ? map : {};} catch (_) {return {};}
+  }
+  function rememberChannel(connection, remove = false) {
+    const id = connection?.channel?.id; if (typeof id !== 'string' || !id) return;
+    const map = connections();
+    if (remove) delete map[id];
+    else map[id] = {connection_id:connection.connection_id, title:String(connection.channel.title || ''),
+      handle:String(connection.channel.handle || ''), thumbnail:String(connection.channel.thumbnail || '')};
+    try {localStorage.setItem('yt-connections', JSON.stringify(map));} catch (_) {}
+  }
   function setSession(connection) {
     clearTimeout(restoreTimer);
+    rememberChannel(connection);
     session = connection;
     remembered = connection;
     const saved = saveConnection(connection.connection_id);
@@ -205,6 +218,7 @@
   });
   disconnect.addEventListener('click', async () => {
     const connectionId = session?.connection_id || remembered?.connection_id;
+    rememberChannel(session || remembered, true);
     clearSession();
     connect.disabled = true;
     accountMessage.textContent = 'Disconnecting your YouTube channel…';
@@ -215,6 +229,14 @@
     } catch (_) {
       accountMessage.textContent = 'Disconnected from this browser. The service could not confirm revocation; remove Shortlist in Google Account connections to revoke access.';
     } finally {connect.disabled = false;}
+  });
+
+  // The planner's channel switcher makes another saved connection the active one for uploads too.
+  window.addEventListener('shortlist-switch-channel', async event => {
+    const id = event.detail?.connection_id;
+    if (typeof id !== 'string' || !id || id === session?.connection_id) return;
+    try {setSession(await request('/api/youtube/session', {method:'POST', body:JSON.stringify({connection_id:id})}, null, 40000));}
+    catch (error) {accountMessage.textContent = error.message;}
   });
 
   function publishingControls(card, index, project) {

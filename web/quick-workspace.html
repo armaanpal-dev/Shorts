@@ -15,7 +15,7 @@
   <main>
     <section id="channel-planner" class="planner">
       <ol class="pl-stepper" aria-label="Channel setup steps">
-        <li class="active" aria-current="step"><b>1</b> Plan</li><li><button type="button" class="pl-step-link" data-pl-step="connect"><b>2</b> Connect</button></li><li><b>3</b> Pick <small>coming soon</small></li><li><b>4</b> Make <small>coming soon</small></li><li><b>5</b> Schedule <small>coming soon</small></li>
+        <li class="active" aria-current="step"><b>1</b> Plan</li><li><button type="button" class="pl-step-link" data-pl-step="connect"><b>2</b> Connect</button></li><li><button type="button" class="pl-step-link" data-pl-step="pick" disabled><b>3</b> Pick <small class="pl-step-hint">connect a channel first</small></button></li><li><button type="button" class="pl-step-link" data-pl-step="make" disabled><b>4</b> Make <small class="pl-step-hint">select videos first</small></button></li><li><button type="button" class="pl-step-link" data-pl-step="schedule" disabled><b>5</b> Schedule <small class="pl-step-hint">make Shorts first</small></button></li>
       </ol>
       <div class="planner-heading"><span class="eyebrow">STEP 1 · PLAN</span><h2>Plan a new YouTube channel.</h2><p>We research what is working on YouTube right now and put together a starter kit: a niche, a name, a description and a posting plan.</p></div>
       <div id="planner-ai">
@@ -41,6 +41,25 @@
       </details>
     </section>
     <h2 id="planner-connect" class="pl-connect-heading" tabindex="-1">Already have a channel? Connect it</h2>
+    <section id="pl-flow" class="planner pl-flow" aria-label="Connect and pick">
+      <div class="pl-switcher"><label for="pl-channel">Channel</label><select id="pl-channel"><option value="">No channel connected yet</option></select><button type="button" class="secondary" id="pl-connect-another">+ Connect another channel</button></div>
+      <div id="pl-reconnect" class="pl-warn" role="alert" hidden><strong>Your YouTube login expired. Reconnect your channel.</strong><div class="pl-row"><button type="button" data-pl-reconnect>Reconnect</button></div></div>
+      <div id="pl-connect-panel" class="pl-panel" tabindex="-1">
+        <span class="eyebrow">STEP 2 · CONNECT</span>
+        <div id="pl-channel-card"><p class="pl-hint">Connect your YouTube channel below to get video ideas made for it.</p></div>
+        <div id="pl-profile" hidden></div>
+      </div>
+      <div id="pl-pick" class="pl-panel" tabindex="-1" hidden>
+        <span class="eyebrow">STEP 3 · PICK</span><h2>Pick videos to turn into Shorts.</h2>
+        <p class="pl-hint">We look for videos that fit your channel and show viral potential. You choose; nothing is made until you say so.</p>
+        <div class="pl-row"><div class="pl-size" role="radiogroup" aria-label="How many suggestions"><label><input type="radio" name="pl-size" value="7" checked><span>7</span></label><label><input type="radio" name="pl-size" value="14"><span>14</span></label></div><button type="button" id="pl-find" class="pl-primary">Find videos</button></div>
+        <p id="pl-estimate" class="pl-hint"></p>
+        <div id="pl-error" class="notice error" role="alert" hidden></div>
+        <div id="pl-progress" class="pl-progress" hidden><span class="mini-label">WORKING ON IT</span><ol id="pl-steps" role="status" aria-live="polite"></ol><p id="pl-lost" class="pl-lost" role="status" hidden></p><progress aria-label="Finding videos"></progress></div>
+        <div id="pl-results" aria-live="polite"></div>
+        <div class="pl-make-bar" id="pl-make-bar" hidden><span id="pl-count" role="status">0 selected</span><button type="button" id="pl-make" class="pl-primary" disabled>Make Shorts from 0 selected</button></div>
+      </div>
+    </section>
     <section id="personal-research" class="personal-research" hidden aria-labelledby="personal-research-title">
       <span class="eyebrow">RESEARCH FOR YOUR CHANNEL</span><h2 id="personal-research-title">Find your next direction.</h2>
       <p>Compare your public uploads, explore source videos and build a plan to test. AI suggestions are editorial judgments, not guaranteed views.</p>
