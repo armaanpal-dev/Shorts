@@ -18,6 +18,8 @@ from service import cloud_storage
 from service import llm
 from service.channel_research import Research
 from service.channel_planner import ConfirmNeeded, Planner, PlannerBusy
+from service.channel_profile import Profiles
+from service.suggestions import Suggestions
 from service.automatic_uploads import AutomaticUploads, settings as automatic_settings
 
 log = logging.getLogger('shortlist')
@@ -32,6 +34,8 @@ class API:
         self.accounts = Accounts(self.store)
         self.channel_research = Research(self.store)
         self.planner = Planner(self.store)
+        self.profiles = Profiles(self.store)
+        self.suggestions = Suggestions(self.store, self.profiles)
         self.automatic = AutomaticUploads(self.store,self.youtube_connections,self.youtube)
 
     def __call__(self, env, start_response):
@@ -147,6 +151,57 @@ class API:
                     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80: raise ValueError('Name must be 1 to 80 characters.')
                     if not isinstance(package, dict) or len(json.dumps(package)) > 200_000: raise ValueError('Invalid channel package.')
                     return respond('200 OK', {'id': self.planner.save(package, name.strip(), package_id, owner)})
+            if method == 'POST' and path in ('/api/channel/profile', '/api/channel/link-package', '/api/suggestions/estimate', '/api/suggestions/start', '/api/suggestions/status', '/api/suggestions/latest'):
+                owner = self.planner_owner(env)
+                if not owner:
+                    return respond('401 Unauthorized', {'error': 'Missing or invalid planner token.'})
+                raw = self.body(env)
+                size = raw.get('size')
+                if path in ('/api/suggestions/estimate', '/api/suggestions/start') and (type(size) is not int or size not in (7, 14)):
+                    raise ValueError('Choose 7 or 14 suggestions.')
+                if path == '/api/suggestions/estimate':
+                    return respond('200 OK', self.suggestions.estimate(size))
+                if path == '/api/suggestions/status':
+                    task = raw.get('task_id')
+                    if not isinstance(task, str) or not re.fullmatch(r'[a-f0-9]{32}', task): raise ValueError('Invalid suggestions request.')
+                    result = self.suggestions.status(task, owner)
+                    return respond('200 OK', result) if result else respond('404 Not Found', {'error': 'Suggestions not found.'})
+                package_id = raw.get('package_id')
+                if path == '/api/channel/link-package':
+                    if not isinstance(package_id, str) or not re.fullmatch(r'[a-f0-9]{32}', package_id): raise ValueError('Invalid package id.')
+                    if not any(p['id'] == package_id for p in self.planner.list(owner)):
+                        return respond('404 Not Found', {'error': 'Package not found.'})
+                try:
+                    connection = self.youtube_connections.get(raw.get('connection_id'))
+                    if path == '/api/channel/profile':
+                        return respond('200 OK', self.profiles.get(connection, owner, raw.get('refresh') is True))
+                    if path == '/api/channel/link-package':
+                        return respond('200 OK', self.profiles.link_package(package_id, connection, owner))
+                    if path == '/api/suggestions/latest':
+                        result = self.suggestions.latest(connection['channel']['id'], owner)
+                        return respond('200 OK', result) if result else respond('404 Not Found', {'error': 'No suggestions yet.'})
+                    client = self.client_hash(env)
+                    now = time.time()
+                    with self.store.connect() as db:
+                        db.execute('BEGIN IMMEDIATE')
+                        total = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE created>?', (now - 86400,)).fetchone()[0] + db.execute('SELECT COUNT(*) FROM channel_research_tasks WHERE created>?', (now - 86400,)).fetchone()[0]
+                        own = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE client=? AND created>?', (client, now - 86400)).fetchone()[0]
+                        if total >= int(os.getenv('AI_RESEARCH_DAILY_LIMIT', '20')) or own >= int(os.getenv('AI_RESEARCH_CHANNEL_LIMIT', '8')):
+                            raise LimitError('The daily AI suggestion limit has been reached.')
+                        db.execute('INSERT INTO niche_ai_requests VALUES(?,?)', (client, now))
+                    try:
+                        return respond('200 OK', self.suggestions.start(connection, owner, size, raw.get('confirm') is True))
+                    except BaseException as exc:
+                        # A failed start must not consume quota: release the slot reserved above.
+                        with self.store.connect() as db:
+                            db.execute('DELETE FROM niche_ai_requests WHERE client=? AND created=?', (client, now))
+                        if isinstance(exc, ConfirmNeeded):
+                            return respond('409 Conflict', {'error': str(exc), 'percent': exc.percent, 'needs_confirm': True})
+                        if isinstance(exc, PlannerBusy):
+                            raise LimitError(str(exc))
+                        raise
+                except youtube.ConnectionExpired:
+                    return respond('401 Unauthorized', {'error': 'Reconnect your channel.', 'reconnect': True})
             if path=='/api/ai/niche-plan' and method=='POST':
                 raw=self.body(env)
                 niche=raw.get('niche','')
