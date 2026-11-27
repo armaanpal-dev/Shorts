@@ -77,6 +77,7 @@ class ProfileTests(unittest.TestCase):
         recent = uploads(12)
         p, _, _ = self.run_get(conn(), recent)
         self.assertEqual(p['best_hours_basis'], 'your channel')
+        self.assertEqual(p['best_hours_tz'], 'utc')
         top = sorted(recent, key=lambda v: -v['views_per_day'])[:5]
         want = {int(v['published'][11:13]) for v in top}
         self.assertEqual(set(p['best_hours']), want)
@@ -85,7 +86,7 @@ class ProfileTests(unittest.TestCase):
     def test_best_hours_fallback(self):
         # low views
         p, _, _ = self.run_get(conn(views=500), uploads(12))
-        self.assertEqual((p['best_hours'], p['best_hours_basis']), ([18, 20], 'similar channels'))
+        self.assertEqual((p['best_hours'], p['best_hours_basis'], p['best_hours_tz']), ([18, 20], 'similar channels', 'local'))
         # short span
         p, _, _ = self.run_get(conn(), uploads(12, span_days=5), refresh=True)
         self.assertEqual(p['best_hours_basis'], 'similar channels')
@@ -96,6 +97,7 @@ class ProfileTests(unittest.TestCase):
         planner.link(planner.save(pkg, 'P', owner=OWNER), 'UC1', OWNER)
         p, _, _ = self.run_get(conn(views=500), uploads(12), refresh=True)
         self.assertEqual(p['best_hours'], [7, 21])
+        self.assertEqual(p['best_hours_tz'], 'local')
 
     def test_cached_24h(self):
         p1, comp, _ = self.run_get(conn(), uploads(12))
@@ -120,6 +122,24 @@ class ProfileTests(unittest.TestCase):
             p = self.profiles.link_package(pid, conn(videos=0), OWNER)
         self.assertEqual(planner.list(OWNER)[0]['channel_id'], 'UC1')
         self.assertEqual(p['package_id'], pid)
+
+    def test_newest_linked_package_wins(self):
+        planner = Planner(self.store)
+        old = planner.save(package(), 'Old', owner=OWNER)
+        new = planner.save(package(), 'New', owner=OWNER)
+        planner.link(old, 'UC1', OWNER)
+        time.sleep(0.01)
+        planner.link(new, 'UC1', OWNER)
+        p, _, _ = self.run_get(conn(videos=0), [])
+        self.assertEqual(p['package_id'], new)
+
+    def test_expired_connection(self):
+        from service import youtube
+        with self.assertRaises(youtube.ConnectionExpired):
+            youtube.Connections().get('bad')
+        with mock.patch.object(channel_profile.Research, 'context', side_effect=youtube.ConnectionExpired('x')):
+            with self.assertRaises(youtube.ConnectionExpired):
+                self.profiles.get(conn(), OWNER)
 
 
 if __name__ == '__main__':

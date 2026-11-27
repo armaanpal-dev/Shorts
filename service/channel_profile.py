@@ -1,4 +1,10 @@
-"""Channel profile: what a connected channel is about, what works, and when to post."""
+"""Channel profile: what a connected channel is about, what works, and when to post.
+
+best_hours are hours 0-23. best_hours_tz says how to read them: 'utc' when derived from the
+channel's own uploads (publish hours in UTC), 'local' when taken from the package's best_times_hint
+or the default [18, 20] (viewer-local clock times, not UTC).
+ConnectionExpired from youtube is not caught here; it propagates so the API can ask to reconnect.
+"""
 import json
 import re
 import time
@@ -60,7 +66,8 @@ class Profiles:
         self.planner = Planner(store)
 
     def _package(self, channel_id, owner):
-        return next((p for p in self.planner.list(owner) if p['channel_id'] == channel_id), None)
+        linked = [p for p in self.planner.list(owner) if p['channel_id'] == channel_id]
+        return max(linked, key=lambda p: p['updated'], default=None)
 
     def get(self, connection, owner, refresh=False):
         channel_id = connection['channel']['id']
@@ -125,5 +132,6 @@ class Profiles:
             'package_id': linked['id'] if linked else None, 'analytics': info,
             'best_hours': hours if hours else _hours_from_package(package),
             'best_hours_basis': 'your channel' if hours else 'similar channels',
+            'best_hours_tz': 'utc' if hours else 'local',
             'checked_at': time.time(),
         }
