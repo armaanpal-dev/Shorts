@@ -83,9 +83,9 @@ for(const name of ['shortlist.css','gradient-ascii.js','ascii.js','editorial.js'
 // Auth, password reset and admin pages use this stylesheet directly from the
 // processing service. Keep the same canonical theme on those pages, too.
 const themeMarker='\n/* Shortlist shared theme */\n';
-const baseTheme=(await readFile('vendor/peakcut/web/shortlist.css','utf8')).split(themeMarker)[0];
-const sharedTheme=(await readFile('web/app-theme.css','utf8')).replace(/^@import[^\n]+\n/,'');
-const controlsCSS=await readFile('web/controls.css','utf8');
+const baseTheme=(await readFile('vendor/peakcut/web/shortlist.css','utf8')).replace(/\r\n/g,'\n').split(themeMarker)[0];
+const sharedTheme=(await readFile('web/app-theme.css','utf8')).replace(/\r\n/g,'\n').replace(/^@import[^\n]+\n/,'');
+const controlsCSS=(await readFile('web/controls.css','utf8')).replace(/\r\n/g,'\n');
 const themedCSS=baseTheme+themeMarker+sharedTheme+'\n'+controlsCSS;
 await writeFile('vendor/peakcut/web/shortlist.css',themedCSS);
 await writeFile('web/studio-assets/shortlist.css',themedCSS);
