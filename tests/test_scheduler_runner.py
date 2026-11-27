@@ -3,6 +3,7 @@ import io
 import json
 import os
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
@@ -39,10 +40,21 @@ class RunnerTests(unittest.TestCase):
         self.schedule = Schedule(self.store)
         self.conns = FakeConnections()
         self.conns.live[CID] = 'UC1'
+        youtube.Uploads(self.store)   # creates youtube_uploads
         self.uploads = MagicMock()
+        self.uploads.start.side_effect = self.record
         self.uploads.status.return_value = {'uploads': [{'channel': 'UC1', 'status': 'uploading', 'video_id': None}]}
         self.runner = Runner(self.store, self.conns, self.uploads)
         self.runner.register('UC1', CID)
+
+    def record(self, job, clip, raw, created=None):
+        with self.store.connect() as db:
+            db.execute('INSERT INTO youtube_uploads(job,clip,channel,status,message,updated,created) VALUES(?,?,?,?,?,?,?)',
+                       (job, clip, raw['channel_id'], 'uploading', '', time.time(), created or time.time()))
+
+    def age(self, minutes):
+        with self.store.connect() as db:
+            db.execute("UPDATE schedule_slots SET updated=? WHERE state='uploading'", (time.time() - minutes * 60,))
 
     def add(self, n, job='j', made=False, files=True):
         slots = [{'job': job, 'clip': i, 'publish_at': at(24 + i)} for i in range(n)]
@@ -68,6 +80,57 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.runner.tick(NOW + timedelta(hours=1)), 0)
         self.assertEqual(self.states().count('uploading'), 5)
         self.assertEqual(self.runner.tick(NOW + timedelta(days=1)), 2)
+
+    def test_cap_counts_manual_uploads(self):
+        for i in range(3):
+            self.record('manual', i, {'channel_id': 'UC1'}, created=NOW.timestamp())
+        self.record('other', 0, {'channel_id': 'UC2'}, created=NOW.timestamp())
+        self.add(4)
+        self.assertEqual(self.runner.tick(NOW), 2)
+        self.assertEqual(self.states().count('planned'), 2)
+
+    def test_stale_uploading_to_needs_review(self):
+        self.add(2)
+        self.runner.tick(NOW)
+        self.runner.tick(NOW)
+        self.assertEqual(self.states(), ['uploading'] * 2)
+        self.age(31)
+        self.runner.tick(NOW)
+        slots = self.schedule.list('o', 'UC1')
+        self.assertEqual({(s['state'], s['message']) for s in slots}, {('needs_review', "Upload didn't finish; check it and retry.")})
+
+    def test_startup_reconcile(self):
+        self.add(2)
+        self.runner.tick(NOW)
+        with self.store.connect() as db:
+            db.execute('DELETE FROM youtube_uploads WHERE clip=1')   # crashed before YouTube got clip 1
+        fresh = Runner(self.store, self.conns, self.uploads)
+        self.assertEqual(self.states(), ['needs_review', 'planned'])
+        fresh.register('UC1', CID)
+        self.assertEqual(fresh.tick(NOW), 1)
+        self.assertEqual([c[0][1] for c in self.uploads.start.call_args_list], [0, 1, 1])
+
+    def test_status_error_isolated(self):
+        self.add(2)
+        self.runner.tick(NOW)
+        def status(job, clip):
+            if clip == 0:
+                raise RuntimeError('db down')
+            return {'uploads': [{'channel': 'UC1', 'status': 'complete', 'video_id': 'v1'}]}
+        self.uploads.status.side_effect = status
+        with self.assertLogs('shortlist', 'ERROR'):
+            self.runner.tick(NOW)
+        self.assertEqual(self.states(), ['needs_review', 'scheduled'])
+
+    def test_start_error_isolated(self):
+        self.add(2)
+        def start(job, clip, raw):
+            if clip == 0:
+                raise RuntimeError('boom')
+            self.record(job, clip, raw)
+        self.uploads.start.side_effect = start
+        self.assertEqual(self.runner.tick(NOW), 2)
+        self.assertEqual(self.states(), ['needs_review', 'uploading'])
 
     def test_start_arguments(self):
         self.add(1, made=True)
