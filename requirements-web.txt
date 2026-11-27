@@ -1,0 +1,7 @@
+yt-dlp[default]>=2026.10.21
+imageio-ffmpeg>=0.6,<1
+requests>=2.32,<3
+httpx==0.28.1
+pg8000>=1.31.6,<2
+faster-whisper>=1.2,<2
+gunicorn>=23,<26; sys_platform != 'win32'

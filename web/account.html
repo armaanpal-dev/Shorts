@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+  <title>Your account — Shortlist</title>
+  <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/youtube.css"><link rel="stylesheet" href="/account.css"><link rel="stylesheet" href="/legal.css">
+  <script src="/config.js" defer></script><script src="/shared.js" defer></script><script src="/youtube.js" defer></script><script src="/account.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/" aria-label="Shortlist home"><span class="brand-icon">✦</span> shortlist<span class="brand-dot">.</span></a><div class="top-right"><a href="/#channel-planner" class="nav-link">Plan a channel <span>↗</span></a><a href="/account" class="nav-link" aria-current="page">Account</a><a href="/#workspace" class="nav-link">Open studio <span>↗</span></a></div></header>
+  <main class="account-page">
+    <div class="account-heading"><div><span class="eyebrow">YOUR CREATOR SPACE</span><h1>Your account<span>.</span></h1><p>Your channel, your Shorts, and every upload in one place.</p></div><a class="account-create" href="/#workspace">Create a Short ↗</a></div>
+    <section class="youtube-account" aria-label="YouTube channel">
+      <div><strong>Your YouTube account</strong><p id="youtube-channel">Connect your channel to open its profile and history.</p></div>
+      <div class="youtube-account-actions"><button id="youtube-connect" class="secondary" type="button">Connect YouTube channel</button><button id="youtube-disconnect" class="secondary" type="button" hidden>Disconnect</button></div>
+      <div id="youtube-channel-details" class="youtube-channel-details" hidden></div><p id="youtube-account-message" role="status"></p>
+    </section>
+    <p id="account-status" role="status">Connect your YouTube channel to see its saved history. Use the same channel on another device to access this account.</p>
+    <div id="account-content" hidden>
+      <section id="account-profile" class="account-profile" aria-label="Channel profile"></section>
+      <section id="account-stats" class="account-stats" aria-label="Account totals"></section>
+      <div class="account-library-heading"><div><span class="mini-label">YOUR LIBRARY</span><h2>Made by you.</h2></div><button id="account-refresh" class="secondary" type="button">Refresh history ↻</button></div>
+      <div class="account-library-controls"><div class="account-tabs" role="tablist" aria-label="Library view"><button id="tab-shorts" type="button" role="tab" aria-selected="true" aria-controls="account-library" data-view="shorts">All Shorts</button><button id="tab-uploads" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="account-library" data-view="uploads">Uploads</button><button id="tab-projects" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="account-library" data-view="projects">Projects</button></div><label class="account-search">Search your library<input id="account-search" type="search" placeholder="Search titles or source videos"></label></div>
+      <div id="account-library" class="account-library" role="tabpanel" aria-labelledby="tab-shorts" tabindex="0"></div>
+      <p class="account-retention">History is saved to your channel account. Video downloads expire after the studio’s retention period; videos uploaded to YouTube remain in YouTube Studio.</p>
+    </div>
+  </main>
+  <footer><a class="brand" href="/">✦ shortlist.</a><span>Less footage. More focus.</span><nav class="legal-links" aria-label="Legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="mailto:armaanpal25@gmail.com">Contact</a></nav></footer>
+  <dialog id="app-dialog" class="app-dialog" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-description"><form method="dialog"><div class="dialog-symbol" aria-hidden="true">✦</div><span class="mini-label">SHORTLIST STUDIO</span><h2 id="app-dialog-title"></h2><p id="app-dialog-description"></p><div class="dialog-actions"><button id="app-dialog-cancel" class="secondary" value="cancel" type="submit">Cancel</button><button id="app-dialog-confirm" value="confirm" type="submit">Continue</button></div></form></dialog>
+</body></html>

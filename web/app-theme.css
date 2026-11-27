@@ -1,0 +1,99 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+/* Original Shortlist palette, shared by every section of the combined app. */
+:root{color-scheme:dark;--brand:#d1f87b;--brand-press:#c1eb69;--brand-hi:#c1eb69;--brand-ink:#f0f0e9;--on-brand:#17200c;--brand-soft:#232d1b;--soft:#232d1b;--brand-line:#52683b;--line-b:#52683b;--brand-deep:#d1f87b;--deep:#d1f87b;--ink:#17200c;--frame:#101214;--frame-2:#202529;--frame-text:#f0f0e9;--frame-dim:#b0b9bc;--bg:#101214;--panel:#191c1f;--muted:#202529;--line:#303438;--line-2:#49534b;--text:#f0f0e9;--dim:#b0b9bc;--faint:#a4ada7;--good:#86e2b7;--good-soft:#18382b;--bad:#ffb0b8;--bad-soft:#3c1d25;--live:#9f243e}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text)}
+h1,h2,h3,h4,.shortlist-brand{font-family:Manrope,sans-serif;color:var(--text)}
+.hero h2,#title{color:var(--text)}
+.app{background:var(--bg)}#main{background:var(--bg);border:1px solid var(--line)}
+.topbar{background:#101214ee}.topbar.stuck{border-color:var(--line)}
+.side{background:var(--bg)}.shortlist-brand{color:var(--text)}.shortlist-brand span,.shortlist-brand em{color:var(--brand)}
+.nav-item.on,.nav-item.on svg,.nav-item.on .count{background:var(--brand);color:var(--on-brand)}
+.composer,.card,.panel,.ob,.job,.set-sec,dialog,.pop,.pick-menu,.chprev{background:var(--panel);border-color:var(--line);color:var(--text)}
+.tile,.clip,.livecard,.plan,.ai-home,.ntoast,.nstep,.seg,.tile-o,.range label,.appsetup .copyrow code,.tr-card,.step .n,.composer.compact .ob,.composer.compact .chip,.composer.compact .lp,.composer.compact .nstep .ctl button,label.ck{background:var(--panel);color:var(--text);border-color:var(--line)}
+.tile-o.on,.seg .on{background:var(--brand-soft);color:var(--brand)}
+.ntoast:hover,tr:hover>td{background:#232d22}
+input,select,textarea,.set-input{background:#14181b;color:var(--text);border-color:var(--line);accent-color:var(--brand)}
+input::placeholder,textarea::placeholder{color:#a4ada7;opacity:1}
+.btn{border-color:#49563e;background:var(--panel);color:var(--text)}.btn.primary,.pill.brand,.badge.s-hi{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}.btn:hover{border-color:var(--brand)}
+.btn.primary:hover{background:var(--brand-press);color:var(--on-brand)}
+button:disabled,input:disabled,select:disabled,textarea:disabled,[aria-disabled=true]{opacity:1!important;color:#b5bfc1!important;background:#252b2f!important;border-color:#56616a;cursor:not-allowed}
+button:disabled *,[aria-disabled=true] *{opacity:1!important;color:inherit!important}
+.tile-o[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--brand-soft);color:var(--text)}
+.composer .chip.on,.composer .pick.open .chip{background:var(--brand-soft)!important;color:var(--text)!important}
+.seg button[aria-pressed=true] small{color:#c5dfaa}
+.tile-o:enabled:hover,.tile-o:focus-visible,.seg button:hover,.seg button:focus-visible,.pick-opt:hover,.icon-btn:hover{background:#2a3329;color:var(--text)}
+.btn.danger:hover{background:#4a2630;color:var(--bad)}
+.badge.s-mid{background:#3b321f;color:#f7dba0}
+.main{background:var(--bg)}.main .card h2{color:var(--text)}
+dialog input:not([type=checkbox],[type=radio],[type=range]),dialog select,dialog textarea{background:#14181b!important;color:var(--text)!important;border-color:var(--line-2)}
+.pop .danger,dialog .danger{color:var(--bad)}
+.legal-page .legal-date,.legal-disclosure{color:var(--dim)}
+.create-shortcuts{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.guided-analysis{margin:0!important;background:transparent!important;color:var(--brand)!important;border:1px solid #49563e!important}
+.set-link.on{background:var(--brand-soft);color:var(--brand)}
+.vb{background:#232d1b;border-color:#435431;color:#d1dfc0}.avatar,.me-avatar{background:#d1f87b18;color:var(--brand)}
+.hero h2{font-family:Manrope,sans-serif;letter-spacing:-1px}.hero>p{color:var(--dim)}
+dialog{box-shadow:0 25px 100px #0008}::-webkit-scrollbar-thumb{background:#414a3b;border-color:var(--bg)}
+@media(max-width:700px){.create-shortcuts{flex-direction:column;align-items:stretch}.guided-analysis{white-space:normal;height:auto;min-height:42px;padding:10px 14px}#main{border:0}}
+/* Dark overrides for hard-coded colors left from the original light/orange studio theme. */
+.nav-item.on:hover,.btn.primary:hover,#selbar .btn.primary:hover,.shot:hover .veil span{background:var(--brand-press);border-color:var(--brand-press);color:var(--on-brand)}
+.nav-item.on .count,.nav-item.on .working{background:#17200c24;color:var(--on-brand)}.nav-item.on .avatar{background:var(--on-brand);color:var(--brand)}
+.chip:hover,.chip:focus-visible,.utabs .tabbtn:hover,.ttabs .tabbtn:hover,.tr-back:hover{background:#2a3329;color:var(--text)}
+.chip.on:hover,.pick.open .chip:hover{background:#2e3a23;color:var(--text)}
+.chprev.bad,.lp.bad{background:var(--bad-soft);color:var(--bad)}
+.lp .rm:hover,.lp .rm:focus-visible{background:var(--bad-soft);color:var(--bad)}
+.sbadge.live,.ntoast.k-live i,.nt.k-live i,.ntoast.k-post i,.nt.k-post i,.nt.k-fail i{background:var(--bad-soft);color:var(--bad)}
+.ntoast.k-expiry i,.nt.k-expiry i{background:#3b321f;color:#f7dba0}
+.ntoast.k-clips i,.nt.k-clips i{background:var(--good-soft);color:var(--good)}
+.chprev img,.chprev .ph,.chan .pic{background:var(--muted)}
+.lp.wait .th,.sk{background:linear-gradient(90deg,#202529 0%,#2a3035 50%,#202529 100%);background-size:200% 100%}
+.making{background:linear-gradient(110deg,#191c1f 30%,#23282c 50%,#191c1f 70%);background-size:200% 100%}
+#selbar .btn{color:var(--text);border-color:var(--line-2)}
+/* Menus opened from the composer must sit above the shortcut row that follows it. */
+#add{z-index:5}.create-shortcuts{z-index:1}
+/* Remaining orange tints from the original theme. */
+.avatar,.pick-opt .av,.pick-new .av{background:#d1f87b1f;color:var(--brand)}
+.pick-new{color:var(--brand)}.pick-new:hover,.pick-new:focus-visible{background:var(--brand-soft);color:var(--brand)}
+.composer:has(#url:focus){border-color:var(--brand-line)}
+.splat button.on{background:var(--brand-soft)}.working{background:#d1f87b1f}
+.ai-card .ai-ic{background:#d1f87b1f}.ai-card.on{border-color:var(--brand-line)}.ai-card:hover{background:var(--frame-2)}
+.lay-prev .ph i{background:linear-gradient(135deg,#d1f87b,#86e2b7)}
+/* On narrow screens the creator menu opens toward the left so it stays on screen. */
+@media(max-width:700px){.pick-menu{left:auto;right:0;max-width:calc(100vw - 32px)}}
+/* Connected apps on phones: the status sits under the app name instead of squeezing its description. */
+@media(max-width:560px){.appcard>:not(.appact):not(:first-child){flex:1 1 calc(100% - 60px);min-width:0}.appact{flex-basis:100%;justify-content:flex-start;margin-left:52px}}
+/* The drop hint never fits beside the composer buttons (it showed as "or dr…"); Upload video covers it. */
+.composer-bar>.hint{display:none}
+/* Profile page */
+.pf-card+.pf-card{margin-top:16px}
+.pf-head{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.pf-pic{width:72px;height:72px;font-size:28px;font-weight:700;border-radius:50%;flex:none;display:grid;place-items:center;object-fit:cover}
+.pf-anon{background:var(--muted);color:var(--dim);border:1px solid var(--line)}.pf-anon svg{width:32px;height:32px}
+.pf-id{flex:1;min-width:200px}.pf-id h2{margin:0;font-size:20px;line-height:1.25}.pf-id p{margin:4px 0 0;color:var(--dim);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.pf-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pf-tags .pill svg{width:13px;height:13px}
+.pf-actions{display:flex;gap:8px;flex-wrap:wrap}.pf-guest .pf-actions{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.pf-sub{margin:0 0 14px;font-size:15px}
+.pf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+.pf-grid div{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--muted);min-width:0}
+.pf-grid dt{font-size:12px;color:var(--dim)}.pf-grid dd{margin:4px 0 0;font-size:14px;color:var(--text);overflow-wrap:anywhere}
+.pf-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pf-stats div{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--muted)}
+.pf-stats b{display:block;font:700 22px Manrope,sans-serif;color:var(--text)}.pf-stats span{font-size:12px;color:var(--dim)}
+.pf-note{margin:14px 0 0}
+@media(max-width:700px){.pf-grid{grid-template-columns:1fr}.pf-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pf-actions{width:100%}.pf-actions .btn{flex:1;justify-content:center}}
+/* Settings sections are full cards (the theme gave them a fill but no padding or edge). */
+.set-sec,.set-sec:last-child{padding:22px;margin:0 0 16px;border:1px solid var(--line);border-radius:14px}
+.pf-card+.pf-card{margin-top:0}
+@media(max-width:700px){.set-sec,.set-sec:last-child{padding:16px}}
+/* Sign-in/sign-up pages: their brand panel shares the .side class with the app sidebar; keep its spacing. */
+body>aside.side{padding:40px 48px}
+/* Sign-in/sign-up form card: the themed panel background needs inner spacing, and it must fit phones. */
+body>main.main{min-width:0}
+body>main.main>.card{padding:36px 32px;border:1px solid var(--line);box-shadow:0 24px 60px #0000004d;min-width:0}
+@media (max-width:860px){
+  body:has(>main.main){grid-template-columns:minmax(0,1fr)}
+  body>main.main{padding:24px 16px}
+  body>main.main>.card{padding:28px 20px}
+  body>main.main .mobile-logo{content:url("/studio/brand/logo-light.svg")}
+}

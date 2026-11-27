@@ -1,0 +1,7 @@
+{
+  "name": "shortlist-web",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {"build":"node web/build.mjs", "check":"node --check web/app.js"},
+  "engines": {"node": ">=20"}
+}

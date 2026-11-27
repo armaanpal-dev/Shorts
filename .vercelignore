@@ -1,0 +1,17 @@
+.venv
+data
+outputs
+.env
+.git
+__pycache__
+tests
+service
+vendor
+web/preview-assets
+web/preview-media
+*.py
+*.log
+artifacts
+web-preview.png
+.env.local
+.local-services

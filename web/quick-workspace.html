@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Turn spoken YouTube videos into downloadable Shorts, with captions, publishing metadata and an explained content score.">
+  <meta name="referrer" content="no-referrer">
+  <title>Shortlist — Find your next great Short</title><link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/youtube.css">
+  <link rel="stylesheet" href="/legal.css">
+  <script src="/config.js" defer></script><script src="/studio/assets/editorial.js" defer></script><script src="/studio-nav.js" defer></script><script src="/shared.js" defer></script><script src="/app.js" defer></script><script src="/youtube.js" defer></script><script src="/channel-ai.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/" aria-label="Shortlist home"><span class="brand-icon">✦</span> shortlist<span class="brand-dot">.</span></a><div class="top-right"><span id="service-status" class="status"><i></i> Connecting</span><a href="#channel-planner" class="nav-link">Plan a channel <span>↗</span></a><a href="/account" class="nav-link">Account <span>↗</span></a><a href="/studio/app" data-studio-path="" class="nav-link creator-nav">Creator studio <span>↗</span></a></div></header>
+  <main>
+    <section id="personal-research" class="personal-research" hidden aria-labelledby="personal-research-title">
+      <span class="eyebrow">RESEARCH FOR YOUR CHANNEL</span><h2 id="personal-research-title">Find your next direction.</h2>
+      <p>Compare your public uploads, explore source videos and build a plan to test. AI suggestions are editorial judgments, not guaranteed views.</p>
+      <form id="personal-research-form"><label for="channel-focus">Channel focus or audience <span>(optional for established channels)</span></label><div class="personal-research-input"><input id="channel-focus" type="text" maxlength="120" placeholder="e.g. practical fitness for beginners in Hindi"><button type="submit" id="personal-research-start">Research my channel ✦</button><button type="button" id="personal-research-more" class="secondary" hidden>Find fresh sources ↻</button></div><p class="field-help">Research sends your channel’s public profile and public video metadata to the configured AI provider (Gemini or Groq). Private uploads are excluded.</p></form>
+      <div id="personal-research-progress" hidden><p id="personal-research-message" role="status"></p><progress aria-label="Channel research in progress"></progress></div>
+      <p id="personal-research-error" class="notice error" role="alert" hidden></p>
+      <div id="channel-research-results"></div>
+    </section>
+    <section class="hero">
+      <div class="eyebrow"><span></span> LONG VIDEO. SHORTLISTED.</div>
+      <h1>Big ideas deserve<br>a <em>shorter stage.</em></h1>
+      <p class="intro">Find the story. Make the cut. Turn videos and live streams into captioned clips, with a studio built for your next great idea.</p>
+      <div class="hero-actions"><a href="/studio/app" data-studio-path="" class="studio-launch">Open creator studio <span aria-hidden="true">↗</span></a><a href="#workspace">Make a quick Short ↓</a></div><a class="hero-planner" href="#channel-planner">Plan a new YouTube channel <span aria-hidden="true">↗</span></a>
+      <div class="hero-notes"><span>↗ 1080 × 1920 export</span><span>◈ Multilingual speech</span><span>↓ Yours to download</span></div>
+      <div class="abstract" aria-hidden="true"><div class="orbit o1"></div><div class="orbit o2"></div><div class="film f1"><span>LONG FORM</span><div class="wave"></div><small>ONE GOOD IDEA</small></div><div class="film f2"><span>YOUR NEXT SHORT</span><div class="play">▶</div><div class="caption-lines"><i></i><i></i><i></i></div><small>MAKE IT COUNT. ✦</small></div><div class="float-label">A moment worth keeping ↗</div></div>
+    </section>
+    <section class="studio-hub" aria-labelledby="studio-hub-title">
+      <div class="hub-heading"><h2 id="studio-hub-title">One idea. Every possibility.</h2><p>Your research desk and creator studio, together.</p></div>
+      <div class="hub-grid">
+        <a class="hub-card" href="/studio/app" data-studio-path=""><span class="hub-icon" aria-hidden="true">✂</span><span class="hub-arrow" aria-hidden="true">↗</span><h3>Make something worth watching.</h3><p>Upload a recording or add a video link. Find moments, trim the cut and give captions a little character.</p></a>
+        <a class="hub-card hub-live" href="/studio/app" data-studio-path=""><span class="hub-icon" aria-hidden="true">◉</span><span class="hub-arrow" aria-hidden="true">↗</span><h3>Catch it while it happens.</h3><p>Add a creator to record live streams. Discover highlights from the words and the audience reaction.</p></a>
+        <a class="hub-card" href="/studio/app/settings/apps" data-studio-path="/settings/apps"><span class="hub-icon" aria-hidden="true">↑</span><span class="hub-arrow" aria-hidden="true">↗</span><h3>Give every moment a home.</h3><p>Connect YouTube, Instagram and TikTok. Set your rhythm with posting queues and creator presets.</p></a>
+      </div>
+    </section>
+    <section class="youtube-account" aria-label="YouTube channel">
+      <div><strong>Publish to your YouTube channel</strong><p id="youtube-channel">Connect your channel to upload finished Shorts from this page.</p></div>
+      <div class="youtube-account-actions"><button id="youtube-connect" class="secondary" type="button">Connect YouTube channel</button><button id="channel-research-open" class="secondary" type="button" disabled>Research my channel</button><button id="youtube-disconnect" class="secondary" type="button" hidden>Disconnect</button></div>
+      <div id="youtube-channel-details" class="youtube-channel-details" hidden></div>
+      <p id="youtube-account-message" role="status"></p>
+      <p class="legal-disclosure">Connecting lets Shortlist identify your channel and upload videos you confirm. By connecting, you agree to our <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>, and the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>.</p>
+    </section>
+    <section id="workspace" class="workspace">
+      <aside class="studio-aside"><div class="eyebrow muted">YOUR WORKSPACE</div><h2>From link<br>to spotlight.</h2><p>Start with a spoken video.<br>We’ll handle the first cut.</p><ol class="steps"><li class="current" id="step-source"><span>01</span> Add your source</li><li id="step-find"><span>02</span> Find the moments</li><li id="step-download"><span>03</span> Review & download</li></ol><div class="private-note">◈ <strong>Your projects, your browser.</strong><br>Private access is saved on this device. Keep it to return to your downloads.</div><div class="history-wrap" hidden id="history-wrap"><h3>Recent projects</h3><div id="history"></div></div></aside>
+      <div class="studio-main">
+        <form id="create-form" class="source-card">
+          <div class="section-heading"><span class="mini-label">01 / THE SOURCE</span><span class="format-badge">YOUTUBE → SHORTS</span></div>
+          <h2>What are we working with?</h2><label for="url">YouTube video link</label><div class="url-field"><span aria-hidden="true">▷</span><input id="url" name="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required autocomplete="off" aria-describedby="url-help"></div><p id="url-help" class="field-help">Use a public video you own or have permission to repurpose.</p>
+          <div class="settings-grid"><div><label for="count">Number of Shorts</label><select id="count"><option value="1">1 Short</option><option value="2">2 Shorts</option><option value="3" selected>3 Shorts</option><option value="4">4 Shorts</option><option value="5">5 Shorts</option></select></div><div><label for="min-seconds">Minimum length</label><select id="min-seconds"><option value="10">10 seconds</option><option value="20" selected>20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option></select></div><div><label for="max-seconds">Maximum length</label><select id="max-seconds"><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60" selected>60 seconds</option><option value="90">90 seconds</option></select></div></div>
+          <label class="framing-label">Choose your framing</label><div class="framing" role="group" aria-label="Video framing"><label class="frame-option"><input type="radio" name="layout" value="Fit" checked><span class="frame-icon fit-icon"></span><span><strong>Keep the full picture</strong><small>Fit with black bars</small></span></label><label class="frame-option"><input type="radio" name="layout" value="Center crop"><span class="frame-icon crop-icon"></span><span><strong>Fill the frame</strong><small>Crop from the center</small></span></label></div>
+          <label class="checkbox-row"><input id="burn" type="checkbox" checked><span>Burn subtitles into the video <small>SRT subtitle file also included</small></span></label>
+            <label class="checkbox-row"><input id="ai-research" type="checkbox" disabled><span>Review video, transcript and current research with AI <small id="ai-research-help">AI analysis is not enabled on this studio yet.</small></span></label>
+          <button type="submit" id="recommend" class="secondary">Analyze video & recommend Shorts</button><p class="field-help">Review the source before rendering. AI review adds available video, current research and channel evidence; the results show coverage and limitations. This uses a processing slot and cannot guarantee virality.</p>
+          <label class="checkbox-row"><input id="automatic-upload" type="checkbox" role="switch"><span>Automatically upload the next set <small>Off by default. Uploads generated details when rendering finishes. Use the saved set’s switch below to stop its remaining uploads.</small></span></label>
+          <div id="automatic-upload-options" class="youtube-schedule" hidden>
+            <label>Automatic upload visibility<select id="automatic-privacy"><option value="private">Private — review in Studio</option><option value="scheduled">Schedule public publication</option><option value="public">Public when ready</option><option value="unlisted">Unlisted</option></select></label>
+            <div id="automatic-dates" hidden><label>First Short publication<input id="automatic-first-date" type="datetime-local"></label><label>Time between Shorts<select id="automatic-interval"><option value="60">1 hour</option><option value="360">6 hours</option><option value="1440" selected>1 day</option><option value="2880">2 days</option></select></label><p id="automatic-timezone"></p></div>
+            <label>Audience for this set<select id="automatic-audience"><option value="">Choose an audience</option><option value="no">Not made for kids</option><option value="yes">Made for kids</option></select></label>
+            <label class="checkbox-row"><input id="automatic-rights" type="checkbox"><span>I own this video or have permission to publish these Shorts.</span></label>
+            <p>Automatic uploads run on the studio server, even if you close this page. Keep the studio online and your YouTube authorization valid until uploads finish. If it expires, reconnect the same channel to resume. Turning this off stops remaining uploads; uploads already started and YouTube schedules continue.</p>
+          </div>
+          <div id="error" class="notice error" role="alert" hidden></div><div id="provider-note" class="provider-note"></div>
+          <button type="submit" id="submit" class="primary" disabled><span>Find my Shorts</span><span>✦</span></button><p class="under-button">A first cut, with the final say left to you.</p>
+        </form>
+        <div id="job-panel" hidden aria-live="polite"></div>
+        <div id="automatic-project" class="automatic-project" hidden aria-live="polite"></div>
+        <div id="results" hidden></div>
+        <div class="included"><div><span>01</span><strong>Ready to watch</strong><p>Vertical MP4s with<br>your chosen framing.</p></div><div><span>02</span><strong>Ready to publish</strong><p>Titles, captions, descriptions,<br>tags & subtitle files.</p></div><div><span>03</span><strong>A reason for every cut</strong><p>Moment quality and<br>publishing readiness, explained.</p></div></div>
+        <p class="honesty">A good Short starts with good content. Scores are editorial estimates, not predictions of views. Selection analyzes speech; music-only or silent videos need manual editing. Review captions, framing and reuse rights before publishing.</p>
+      </div>
+    </section>
+    <section id="channel-planner" class="planner">
+      <div class="planner-heading"><span class="eyebrow">FIND YOUR FOCUS</span><h2>Plan a new YouTube channel.</h2><p>Explore current public web coverage, choose a focused niche, and get a channel name and description to start with.</p></div>
+      <form id="research-form" class="planner-form">
+        <label for="research-interest">Your interest or skill <span>(optional)</span></label>
+        <div class="planner-input"><input id="research-interest" type="text" maxlength="80" placeholder="e.g. photography, baking, coding" autocomplete="off"><button id="research-submit" type="submit">Research niches ↗</button></div>
+        <p>Leave blank to compare several starter topics. Research uses English-language search feeds and can take a few seconds.</p>
+        <div id="research-error" class="notice error" role="alert" hidden></div>
+      </form>
+      <div id="research-results" aria-live="polite" hidden></div>
+    </section>
+  </main>
+  <footer><a class="brand" href="/">✦ shortlist.</a><span>Less footage. More focus.</span><nav class="legal-links" aria-label="Legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="mailto:armaanpal25@gmail.com">Contact</a></nav><button id="retry-connection" type="button">Check connection ↻</button></footer>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="app-dialog" class="app-dialog" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-description">
+    <form method="dialog">
+      <div class="dialog-symbol" aria-hidden="true">✦</div>
+      <span class="mini-label">SHORTLIST STUDIO</span>
+      <h2 id="app-dialog-title"></h2>
+      <p id="app-dialog-description"></p>
+      <div class="dialog-actions"><button id="app-dialog-cancel" class="secondary" value="cancel" type="submit">Cancel</button><button id="app-dialog-confirm" value="confirm" type="submit">Continue</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

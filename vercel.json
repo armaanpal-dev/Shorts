@@ -1,0 +1,113 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node web/build.mjs",
+  "outputDirectory": "dist",
+  "framework": null,
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/account",
+      "destination": "/"
+    },
+    {
+      "source": "/studio",
+      "destination": "/creator-studio"
+    },
+    {
+      "source": "/studio/app/:path*",
+      "destination": "/creator-studio"
+    },
+    {
+      "source": "/studio/api/:path*",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/api/:path*"
+    },
+    {
+      "source": "/studio/media/:path*",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/media/:path*"
+    },
+    {
+      "source": "/studio/oauth/:path*",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/oauth/:path*"
+    },
+    {
+      "source": "/studio/auth/:path*",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/auth/:path*"
+    },
+    {
+      "source": "/studio/pub/:path*",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/pub/:path*"
+    },
+    {
+      "source": "/studio/admin/:path*",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/admin/:path*"
+    },
+    {
+      "source": "/studio/login",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/login"
+    },
+    {
+      "source": "/studio/signup",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/signup"
+    },
+    {
+      "source": "/studio/reset",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/reset"
+    },
+    {
+      "source": "/studio/privacy",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/privacy"
+    },
+    {
+      "source": "/studio/terms",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/terms"
+    },
+    {
+      "source": "/studio/acceptable-use",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/acceptable-use"
+    },
+    {
+      "source": "/studio/healthz",
+      "destination": "https://coated-publications-thrown-larger.trycloudflare.com/studio/healthz"
+    }
+  ],
+  "functions": {
+    "api/channel-research.js": {
+      "maxDuration": 30
+    },
+    "api/video-suggestions.js": {
+      "maxDuration": 30
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        }
+      ]
+    },
+    {
+      "source": "/config.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    }
+  ]
+}

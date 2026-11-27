@@ -1,0 +1,26 @@
+services:
+  api:
+    build: .
+    ports: ["127.0.0.1:8080:8080"]
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    volumes: ["jobs:/data"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health',timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+  worker:
+    build: .
+    command: ["python", "-m", "service.worker"]
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    volumes: ["jobs:/data", "models:/models"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+volumes:
+  jobs:
+  models:

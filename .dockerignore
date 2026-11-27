@@ -1,0 +1,13 @@
+.venv
+.git
+.env
+data
+outputs
+dist
+__pycache__
+tests
+*.log
+artifacts
+web-preview.png
+.env.local
+.local-services

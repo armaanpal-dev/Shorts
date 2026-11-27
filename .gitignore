@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+outputs/
+.streamlit/secrets.toml
+*.log
+data/
+dist/
+.env
+.vercel/
+artifacts/
+web-preview.png
+.env.local
+.local-services/
+
+.vercel

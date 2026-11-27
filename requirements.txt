@@ -1,0 +1,3 @@
+# Streamlit desktop app. Shared processing packages live in requirements-web.txt.
+-r requirements-web.txt
+streamlit>=1.40,<2

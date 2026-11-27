@@ -1,0 +1,29 @@
+# Overlay for one Always Free Ampere A1 VM (2 OCPUs / 12 GB RAM).
+services:
+  api:
+    image: shortlist-oracle:local
+    mem_limit: 6g
+    cpus: 1.0
+    environment:
+      PEAKCUT_JOB_WORKERS: "1"
+      PEAKCUT_MAX_LIVE: "1"
+      WHISPER_THREADS: "2"
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  worker:
+    image: shortlist-oracle:local
+    mem_limit: 4g
+    cpus: 1.0
+    environment:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      WHISPER_THREADS: "2"
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  caddy:
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

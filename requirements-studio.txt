@@ -1,0 +1,9 @@
+-r requirements-web.txt
+fastapi==0.162.5
+SQLAlchemy==2.0.57
+python-multipart==0.0.32
+sherpa-onnx==2.0.1
+soundfile==0.14.0
+uvicorn==0.54.0
+pillow==11.3.0
+psycopg[binary]>=3.2,<4
