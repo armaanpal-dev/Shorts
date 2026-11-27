@@ -13,6 +13,34 @@
 <body>
   <header class="topbar"><a class="brand" href="/" aria-label="Shortlist home"><span class="brand-icon">✦</span> shortlist<span class="brand-dot">.</span></a><div class="top-right"><span id="service-status" class="status"><i></i> Connecting</span><a href="#channel-planner" class="nav-link">Plan a channel <span>↗</span></a><a href="/account" class="nav-link">Account <span>↗</span></a><a href="/studio/app" data-studio-path="" class="nav-link creator-nav">Creator studio <span>↗</span></a></div></header>
   <main>
+    <section id="channel-planner" class="planner">
+      <ol class="pl-stepper" aria-label="Channel setup steps">
+        <li class="active" aria-current="step"><b>1</b> Plan</li><li><button type="button" class="pl-step-link" data-pl-step="connect"><b>2</b> Connect</button></li><li><b>3</b> Pick <small>coming soon</small></li><li><b>4</b> Make <small>coming soon</small></li><li><b>5</b> Schedule <small>coming soon</small></li>
+      </ol>
+      <div class="planner-heading"><span class="eyebrow">STEP 1 · PLAN</span><h2>Plan a new YouTube channel.</h2><p>We research what is working on YouTube right now and put together a starter kit: a niche, a name, a description and a posting plan.</p></div>
+      <div id="planner-ai">
+        <form id="planner-form" class="planner-form">
+          <label for="planner-interest">What are you interested in? <span>(optional)</span></label>
+          <div class="planner-input"><input id="planner-interest" type="text" maxlength="120" placeholder="e.g. cooking, chess, budget travel" autocomplete="off"><button id="planner-find" type="submit">Find my channel</button></div>
+          <p id="planner-estimate">Leave it blank and we will suggest a niche for you.</p>
+          <div id="planner-error" class="notice error" role="alert" hidden></div>
+        </form>
+        <div class="pl-tools"><button type="button" class="secondary" id="planner-saved-toggle" aria-expanded="false">Saved packages</button></div>
+        <div id="planner-saved" class="pl-saved" hidden></div>
+        <div id="planner-progress" class="pl-progress" hidden><span class="mini-label">WORKING ON IT</span><ol id="planner-steps" role="status" aria-live="polite"></ol><p id="planner-lost" class="pl-lost" role="status" hidden></p><progress aria-label="Planning in progress"></progress></div>
+        <div id="planner-results" aria-live="polite" hidden></div>
+      </div>
+      <details id="planner-quick" class="pl-quick" hidden><summary>Quick ideas (no AI)</summary>
+      <form id="research-form" class="planner-form">
+        <label for="research-interest">Your interest or skill <span>(optional)</span></label>
+        <div class="planner-input"><input id="research-interest" type="text" maxlength="80" placeholder="e.g. photography, baking, coding" autocomplete="off"><button id="research-submit" type="submit">Research niches ↗</button></div>
+        <p>Leave blank to compare several starter topics. Research uses English-language search feeds and can take a few seconds.</p>
+        <div id="research-error" class="notice error" role="alert" hidden></div>
+      </form>
+      <div id="research-results" aria-live="polite" hidden></div>
+      </details>
+    </section>
+    <h2 id="planner-connect" class="pl-connect-heading" tabindex="-1">Already have a channel? Connect it</h2>
     <section id="personal-research" class="personal-research" hidden aria-labelledby="personal-research-title">
       <span class="eyebrow">RESEARCH FOR YOUR CHANNEL</span><h2 id="personal-research-title">Find your next direction.</h2>
       <p>Compare your public uploads, explore source videos and build a plan to test. AI suggestions are editorial judgments, not guaranteed views.</p>
@@ -72,33 +100,6 @@
         <div class="included"><div><span>01</span><strong>Ready to watch</strong><p>Vertical MP4s with<br>your chosen framing.</p></div><div><span>02</span><strong>Ready to publish</strong><p>Titles, captions, descriptions,<br>tags & subtitle files.</p></div><div><span>03</span><strong>A reason for every cut</strong><p>Moment quality and<br>publishing readiness, explained.</p></div></div>
         <p class="honesty">A good Short starts with good content. Scores are editorial estimates, not predictions of views. Selection analyzes speech; music-only or silent videos need manual editing. Review captions, framing and reuse rights before publishing.</p>
       </div>
-    </section>
-    <section id="channel-planner" class="planner">
-      <ol class="pl-stepper" aria-label="Channel setup steps">
-        <li class="active" aria-current="step"><b>1</b> Plan</li><li><b>2</b> Connect <small>coming soon</small></li><li><b>3</b> Pick <small>coming soon</small></li><li><b>4</b> Make <small>coming soon</small></li><li><b>5</b> Schedule <small>coming soon</small></li>
-      </ol>
-      <div class="planner-heading"><span class="eyebrow">STEP 1 · PLAN</span><h2>Plan a new YouTube channel.</h2><p>We research what is working on YouTube right now and put together a starter kit: a niche, a name, a description and a posting plan.</p></div>
-      <div id="planner-ai">
-        <form id="planner-form" class="planner-form">
-          <label for="planner-interest">What are you interested in? <span>(optional)</span></label>
-          <div class="planner-input"><input id="planner-interest" type="text" maxlength="120" placeholder="e.g. cooking, chess, budget travel" autocomplete="off"><button id="planner-find" type="submit">Find my channel</button></div>
-          <p id="planner-estimate">Leave it blank and we will suggest a niche for you.</p>
-          <div id="planner-error" class="notice error" role="alert" hidden></div>
-        </form>
-        <div class="pl-tools"><button type="button" class="secondary" id="planner-saved-toggle" aria-expanded="false">Saved packages</button></div>
-        <div id="planner-saved" class="pl-saved" hidden></div>
-        <div id="planner-progress" class="pl-progress" hidden><span class="mini-label">WORKING ON IT</span><ol id="planner-steps" role="status" aria-live="polite"></ol><progress aria-label="Planning in progress"></progress></div>
-        <div id="planner-results" aria-live="polite" hidden></div>
-      </div>
-      <details id="planner-quick" class="pl-quick" hidden><summary>Quick ideas (no AI)</summary>
-      <form id="research-form" class="planner-form">
-        <label for="research-interest">Your interest or skill <span>(optional)</span></label>
-        <div class="planner-input"><input id="research-interest" type="text" maxlength="80" placeholder="e.g. photography, baking, coding" autocomplete="off"><button id="research-submit" type="submit">Research niches ↗</button></div>
-        <p>Leave blank to compare several starter topics. Research uses English-language search feeds and can take a few seconds.</p>
-        <div id="research-error" class="notice error" role="alert" hidden></div>
-      </form>
-      <div id="research-results" aria-live="polite" hidden></div>
-      </details>
     </section>
   </main>
   <footer><a class="brand" href="/">✦ shortlist.</a><span>Less footage. More focus.</span><nav class="legal-links" aria-label="Legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="mailto:armaanpal25@gmail.com">Contact</a></nav><button id="retry-connection" type="button">Check connection ↻</button></footer>

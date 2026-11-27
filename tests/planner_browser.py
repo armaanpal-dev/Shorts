@@ -76,6 +76,11 @@ with tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('.pl-stepper')).to_contain_text('Schedule')
         expect(page.locator('#planner-estimate')).to_contain_text("Uses about 12% of today's free AI limit")
         expect(page.locator('#planner-quick')).to_be_hidden()
+        stepper_y = page.locator('.pl-stepper').bounding_box()['y']
+        connect_y = page.locator('.youtube-account').bounding_box()['y']
+        assert stepper_y < page.locator('#planner-connect').bounding_box()['y'] < connect_y, (stepper_y, connect_y)
+        page.locator('[data-pl-step="connect"]').click()
+        expect(page.locator('#planner-connect')).to_be_focused()
 
         # planner-resume: reload mid-run, polling picks the saved task back up.
         page.locator('#planner-interest').fill('chess')
@@ -84,6 +89,9 @@ with tempfile.TemporaryDirectory() as tmp:
         token = page.evaluate("localStorage.getItem('planner-token')")
         assert token and len(token) == 48, token
         assert page.evaluate("localStorage.getItem('planner-task')") == TASK
+        page.route('**/api/planner/status', lambda route: route.abort())
+        expect(page.locator('#planner-lost')).to_contain_text('Lost connection, retrying', timeout=20000)
+        page.unroute('**/api/planner/status')
         page.reload()
         before = state['status_calls']
         expect(page.locator('#planner-steps li.now')).to_contain_text('Scanning YouTube')

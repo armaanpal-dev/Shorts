@@ -4,6 +4,7 @@
 const STEPS = ['Searching what’s viral now…', 'Scanning YouTube…', 'Studying top channels…', 'Writing your channel package…', 'Checking handles…'];
 const PARTIAL = 'Some research didn’t finish (AI limit reached). Results so far are shown.';
 let memoryToken = '', memoryTask = '', pollTimer = null, pollRun = 0, estimate = null, estimateTimer = null;
+const LOST_LIMIT = 120000;
 let current = null, currentId = null, busy = false;
 
 function store(key, value) {
@@ -91,6 +92,9 @@ async function start(confirmed = false) {
 function poll(task) {
   clearTimeout(pollTimer);
   const run = ++pollRun;
+  let failures = 0, failedSince = 0;
+  const lost = on => { const n = $('#planner-lost'); n.hidden = !on; if (on && !n.querySelector('button')) n.textContent = 'Lost connection, retrying…'; };
+  lost(false); $('#planner-lost').textContent = '';
   setBusy(true);
   $('#planner-progress').hidden = false;
   renderSteps('', false);
@@ -99,6 +103,7 @@ function poll(task) {
     try {
       const data = await call('/api/planner/status', {task_id:task});
       if (run !== pollRun) return;
+      failures = 0; failedSince = 0; lost(false);
       if (data.status === 'processing') { renderSteps(data.message, false); pollTimer = setTimeout(tick, 2000); return; }
       rememberTask(null); setBusy(false); $('#planner-progress').hidden = true;
       if (data.status === 'failed' || !data.result) { setError(data.message || 'The plan could not be finished. Please try again.'); return; }
@@ -107,7 +112,16 @@ function poll(task) {
     } catch (error) {
       if (run !== pollRun) return;
       if (error.status === 404 || error.status === 401) { rememberTask(null); setBusy(false); $('#planner-progress').hidden = true; setError('That plan is no longer available. Start a new one.'); return; }
+      failures++;
+      if (!failedSince) failedSince = Date.now();
+      if (failures >= 3) lost(true);
+      if (Date.now() - failedSince > LOST_LIMIT) {
+        clearTimeout(pollTimer); setBusy(false);
+        $('#planner-lost').innerHTML = 'We lost the connection. Your plan is still saved. <button type="button" class="secondary" data-pl-retry>Retry</button>';
+        return;
+      }
       pollTimer = setTimeout(tick, 4000);
+      return;
     }
   };
   tick();
@@ -170,6 +184,11 @@ async function loadSaved() {
   } catch (error) { root.innerHTML = `<p class="pl-empty">${escapeHTML(error.message)}</p>`; }
 }
 
+$('#planner-progress').addEventListener('click', event => { if (event.target.closest('[data-pl-retry]')) { const t = savedTask(); if (t) poll(t); } });
+$('#channel-planner').addEventListener('click', event => {
+  if (!event.target.closest('[data-pl-step="connect"]')) return;
+  const target = $('#planner-connect'); target.scrollIntoView({behavior:'smooth', block:'start'}); target.focus({preventScroll:true});
+});
 $('#planner-form').addEventListener('submit', event => { event.preventDefault(); start(); });
 $('#planner-interest').addEventListener('input', () => { clearTimeout(estimateTimer); estimateTimer = setTimeout(refreshEstimate, 400); });
 $('#planner-saved-toggle').addEventListener('click', event => {
