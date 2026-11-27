@@ -33,7 +33,7 @@ FFmpeg is provided by `imageio-ffmpeg`; a separate system installation is not no
 
 ## Plan a channel
 
-Open **Plan a channel**. The page walks through five steps: **Plan → Connect → Pick → Make → Schedule**. Steps 3–5 are coming in later updates.
+Open **Plan a channel**. The page walks through five steps: **Plan → Connect → Pick → Make → Schedule**.
 
 **Step 1 · Plan.** Type an interest, or leave it blank, and click **Find my channel**. The planner:
 
@@ -47,10 +47,21 @@ A run takes about 1–2 minutes. The page shows how much of today's free AI limi
 
 Already have a channel? Use **Connect** below the planner.
 
+**Step 2 · Connect.** Connect one or more YouTube channels and switch between them from the channel menu. Link a saved plan to a new channel so suggestions match it. The AI reads each channel's topic, audience and best-performing uploads, and refreshes this profile daily.
+
+**Step 3 · Pick.** Choose **7 or 14** suggestions. Each one is a long video to cut Shorts from or a viral Short to re-cut, with a viral-potential score, why it fits your channel, a Short idea and evidence links. The top 3 are watched frame by frame (this needs a Gemini key) to find their best moments. Near-duplicate uploads of the same video are merged.
+
+**Rights:** a green badge means it is your video or Creative Commons. A red **Check reuse rights** badge means you must confirm you have the rights before making Shorts from it. Reusing other creators' videos without permission can lead to copyright strikes.
+
+**Step 4 · Make.** Shorts are made from your picks with AI-written titles, captions, descriptions, tags and hashtags, which you can edit. Unfinished Shorts survive a page reload. The processing service allows `PER_IP_DAILY_LIMIT` videos per day (default 3); the rest wait.
+
+**Step 5 · Schedule.** Choose how many days (up to 60), how many Shorts per day (up to 5), and the exact time of each Short. Each one shows a recommended time based on your channel's best uploads, or on similar channels for a new channel. YouTube lets this app upload about 5 videos a day; the rest upload on the following days. Shorts upload as private with a publish time, so YouTube publishes them on schedule. The app must be running and the channel connected while uploads happen. If a Short can't be uploaded in time, it is marked and you are offered a later start date. Answer **Made for kids** for every schedule.
+
 **AI provider.** Writing uses the AI you choose in Settings (Gemini, OpenAI, Claude, Groq, Grok or Ollama). Gemini's web search is used only with a Gemini key that allows it.
 
 Optional settings in `.env.local`:
-- `YOUTUBE_API_KEY`: use the YouTube Data API for scans instead of yt-dlp.
+- `YOUTUBE_API_KEY`: use the YouTube Data API for scans and real licence (rights) data.
+- `SHORTLIST_SCHEDULER=0`: turn off the background scheduled uploader.
 - `GEMINI_DAILY_TOKENS` (default `1000000`): the daily AI budget used for the "% of today's limit" estimate.
 - `AI_RESEARCH_DAILY_LIMIT` / `AI_RESEARCH_CHANNEL_LIMIT`: total and per-visitor AI planning runs allowed per day (defaults 20 / 8).
 
