@@ -33,11 +33,26 @@ FFmpeg is provided by `imageio-ffmpeg`; a separate system installation is not no
 
 ## Plan a channel
 
-The browser app also has a **Plan a new YouTube channel** section. Enter an optional interest or leave it blank to compare starter topics. A Vercel function checks current English-language Google News and Bing web RSS results, suggests a focused niche, and drafts a channel name and description. It displays the source links and the time checked. The local Python API has a six-hour cache and limits uncached searches to eight per client per day.
+Open **Plan a channel**. The page walks through five steps: **Plan → Connect → Pick → Make → Schedule**. Steps 3–5 are coming in later updates.
 
-This is a sampled web scan, not a search of the entire internet or a measure of YouTube demand, competition, name availability, or likely views. The feature needs outbound access to the public search feeds from Vercel (or the local processing service when used locally).
+**Step 1 · Plan.** Type an interest, or leave it blank, and click **Find my channel**. The planner:
 
-For a suggested niche, the planner also searches public YouTube results for 2–15 minute videos and shows visible view counts, upload age, and source links. It sorts candidates by approximate views per day when age is available. These are videos to review for clip opportunities, not guaranteed viral clips; public search results can be incomplete. Copy a link or confirm reuse rights and choose **Create Shorts** to send the video into the existing processing flow. Video processing still requires the separate processing service to be online.
+1. Researches what is getting attention now. It uses Gemini's Google Search when your key allows it, and Google News and Bing web feeds otherwise.
+2. Scans YouTube for videos and Shorts in that niche and ranks them by views per day.
+3. Studies what the fast-growing channels have in common: topics, title patterns, video length, posting rhythm and thumbnail style.
+4. Writes a starter kit: niche and why, 3–5 names with @handles, a description, keywords, links, banner and profile-picture ideas, and a posting plan. Every claim links to its evidence.
+5. Checks each @handle. "Appears free" is a hint; YouTube makes the final decision when you claim it.
+
+A run takes about 1–2 minutes. The page shows how much of today's free AI limit it will use, and asks first if a run would use more than half. You can save several packages (they're kept per browser) and run the research again whenever you like. These are researched suggestions, not guaranteed results.
+
+Already have a channel? Use **Connect** below the planner.
+
+**AI provider.** Writing uses the AI you choose in Settings (Gemini, OpenAI, Claude, Groq, Grok or Ollama). Gemini's web search is used only with a Gemini key that allows it.
+
+Optional settings in `.env.local`:
+- `YOUTUBE_API_KEY`: use the YouTube Data API for scans instead of yt-dlp.
+- `GEMINI_DAILY_TOKENS` (default `1000000`): the daily AI budget used for the "% of today's limit" estimate.
+- `AI_RESEARCH_DAILY_LIMIT` / `AI_RESEARCH_CHANNEL_LIMIT`: total and per-visitor AI planning runs allowed per day (defaults 20 / 8).
 
 ## Make a Short
 
