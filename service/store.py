@@ -69,6 +69,10 @@ class Store:
                 CREATE TABLE IF NOT EXISTS workspace_projects (
                     workspace TEXT NOT NULL, job TEXT NOT NULL, created REAL NOT NULL,
                     PRIMARY KEY(workspace,job));
+                CREATE TABLE IF NOT EXISTS planner_tasks (
+                    id TEXT PRIMARY KEY, interest TEXT, created REAL, updated REAL, status TEXT, message TEXT, result TEXT);
+                CREATE TABLE IF NOT EXISTS channel_packages (
+                    id TEXT PRIMARY KEY, name TEXT, created REAL, updated REAL, package TEXT, channel_id TEXT);
                 CREATE TABLE IF NOT EXISTS workspace_project_access (
                     token_hash TEXT PRIMARY KEY, workspace TEXT NOT NULL, job TEXT NOT NULL, expires REAL NOT NULL);
             ''')
