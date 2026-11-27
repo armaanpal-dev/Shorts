@@ -1,5 +1,6 @@
 """Researched channel planner: grounded web research + YouTube scan -> one channel package."""
 import json
+import logging
 import os
 import secrets
 import threading
@@ -8,6 +9,7 @@ from datetime import datetime, timezone
 
 from service import editorial, grounded, handles, youtube_scan
 
+logger = logging.getLogger(__name__)
 SLOT = threading.Semaphore(1)
 STALE = 900
 CALLS = 3  # two grounded searches plus one structured package call
@@ -104,8 +106,8 @@ class Planner:
 
     def start(self, interest, confirm=False):
         interest = _text(interest, 200)
-        key, _, _ = editorial.vision_settings()
-        if not key:
+        key, models, _ = editorial.vision_settings()
+        if not key or not models:
             raise ValueError('The channel planner needs a Gemini key. Add one in Settings, AI or set GEMINI_API_KEY.')
         percent = self.estimate(interest)['percent_of_daily']
         if percent > 50 and not confirm:
@@ -145,10 +147,13 @@ class Planner:
         try:
             self._pipeline(task_id, interest)
         except Exception:
+            logger.exception('Channel planner task %s failed', task_id)
             self._update(task_id, 'The channel plan could not be finished. Try again later.', 'failed')
 
     def _pipeline(self, task, interest):
         key, models, base_url = editorial.vision_settings()
+        if not key or not models:
+            raise ValueError('The channel planner needs a Gemini key and model.')
         model = models[0]
         checked = datetime.now(timezone.utc).isoformat(timespec='seconds')
         warnings, a, b, videos = [], None, None, []
@@ -219,7 +224,7 @@ class Planner:
                     generated = value
                     break
             except Exception:
-                pass
+                logger.exception('Channel planner package generation failed for task %s', task)
         if generated is None:
             warnings.append('Gemini could not write the full channel package. Showing the research gathered.')
             return finish('partial', 'Only part of the package could be written.')
@@ -233,7 +238,7 @@ class Planner:
             if not handle:
                 continue
             checked_handle = handles.check(handle)
-            names.append({'name': _text(n.get('name'), 80), 'handle': '@' + checked_handle.get('handle', handle),
+            names.append({'name': _text(n.get('name'), 80), 'handle': (checked_handle.get('handle') or handle).lstrip('@'),
                           'handle_status': checked_handle.get('status', 'unknown'), 'reason': _text(n.get('reason'))})
         generated['names'] = names[:5]
         if len(names) < 3:

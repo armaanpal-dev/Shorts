@@ -46,7 +46,7 @@ class PlannerTests(unittest.TestCase):
         self.planner = channel_planner.Planner(self.store)
         self.searches = [{'text': 'viral cozy gaming', 'sources': SRC_A, 'tokens': 10},
                          {'text': 'top channels', 'sources': SRC_B, 'tokens': 10}]
-        self.patch('service.editorial.vision_settings', return_value=('key', ['gemini-2.5-flash'], None))
+        self.patch('service.editorial.vision_settings', return_value=('SECRETKEY123', ['gemini-2.5-flash'], None))
         self.search = self.patch('service.grounded.search', side_effect=self.searches)
         self.scan = self.patch('service.youtube_scan.scan', return_value=[scan_item('v1'), scan_item('v2')])
         self.check = self.patch('service.handles.check', side_effect=lambda h: {'handle': h, 'status': 'appears_free'})
@@ -115,6 +115,23 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(st['status'], 'partial')
         self.assertEqual(self.generate.call_count, 2)
         self.assertTrue(st['result']['niche']['name'])
+
+    def test_generate_failure_logged(self):
+        self.generate.side_effect = ValueError('invalid JSON')
+        with self.assertLogs('service.channel_planner', level='ERROR') as logs:
+            self.run_plan()
+        self.assertEqual(len(logs.records), 2)
+        self.assertNotIn('SECRETKEY123', ' '.join(logs.output))
+
+    def test_handles_stored_without_at(self):
+        r = self.run_plan()['result']
+        self.assertEqual([n['handle'] for n in r['names']], ['cozyone', 'cozy_two', 'cozy3'])
+
+    def test_empty_models_raises_friendly(self):
+        with mock.patch('service.editorial.vision_settings', return_value=('key', [], None)):
+            with self.assertRaises(ValueError) as ctx:
+                self.planner.start('x', confirm=True)
+        self.assertIn('Gemini', str(ctx.exception))
 
     def test_confirm_needed(self):
         with mock.patch.dict(os.environ, {'GEMINI_DAILY_TOKENS': '20000'}), \
