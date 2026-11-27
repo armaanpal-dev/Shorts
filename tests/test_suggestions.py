@@ -12,10 +12,10 @@ PROFILE = {'channel': {'id': 'UCme', 'title': 'Me'}, 'search_queries': ['cats'],
            'what_works': [], 'is_new': False, 'best_hours': [18], 'best_hours_tz': 'utc'}
 
 
-def item(vid, short, channel='Other', cid='UCx', vpd=100):
-    return {'video_id': vid, 'title': 'T' + vid, 'url': 'https://www.youtube.com/watch?v=' + vid, 'channel': channel,
+def item(vid, short, channel=None, cid='UCx', vpd=100, title=None, date='20261120'):
+    return {'video_id': vid, 'title': title or 'T' + vid, 'url': 'https://www.youtube.com/watch?v=' + vid, 'channel': channel or 'Ch' + vid,
             'channel_url': 'https://www.youtube.com/channel/' + cid, 'views': 1000, 'duration': 40 if short else 600,
-            'upload_date': '20261120', 'views_per_day': vpd, 'is_short': short, 'checked_at': 'x'}
+            'upload_date': date, 'views_per_day': vpd, 'is_short': short, 'checked_at': 'x'}
 
 
 def fake_scan(query, limit=20, now=None, store=None):
@@ -171,6 +171,41 @@ class SuggestionTests(unittest.TestCase):
         self.assertEqual(st['status'], 'partial')
         self.assertIn(suggestions.QUOTA, st['result']['warnings'])
         self.assertEqual(len(st['result']['items']), 7)
+
+    def test_near_duplicates_collapse(self):
+        base = "Vaibhav's Record-Breaking 204 | IND A vs UAE"
+        dupes = [item('d0', False, 'Cric1', title=base + ' | Hindi | Highlights', vpd=900),
+                 item('d1', False, 'Cric2', title=base + ' | English | Highlights', vpd=800),
+                 item('d2', False, 'Cric3', title=base + ' Full Match Highlights', vpd=700),
+                 item('d3', False, 'Cric4', title=base + ' | Official Video', vpd=600),
+                 item('d4', False, 'Cric5', title='🏏 ' + base + ' (Tamil)', vpd=500)]
+
+        def scan(query, limit=20, now=None, store=None):
+            return fake_scan(query) + ([] if query.endswith('#shorts') else dupes)
+
+        def rank(instructions, data, tokens=3000):  # the duplicates score highest
+            order = sorted(data['candidates'], key=lambda c: not c['id'].startswith('d'))
+            return {'items': [{'id': c['id'], 'score': 99 - n} for n, c in enumerate(order)]}
+        ev = {'status': 'complete', 'events': [], 'warnings': []}
+        with mock.patch.object(suggestions.youtube_scan, 'scan', side_effect=scan),                 mock.patch.object(suggestions.llm, 'complete', side_effect=rank):
+            (_, _, st), _, i = self.deep(lambda *a, **k: ev)
+        ids = [x['id'] for x in st['result']['items']]
+        self.assertEqual(len([x for x in ids if x.startswith('d')]), 1)
+        self.assertIn('d0', ids)
+        reviewed = [c.args[2] if len(c.args) > 2 else c.kwargs['title'] for c in i.call_args_list]
+        self.assertEqual(len(set(reviewed)), 3)
+        self.assertEqual(len([t for t in reviewed if 'Vaibhav' in t]), 1)
+
+    def test_per_channel_cap(self):
+        def scan(query, limit=20, now=None, store=None):
+            short = query.endswith('#shorts')
+            return [item(('s' if short else 'l') + str(n), short, 'Same', vpd=n, title='topic %d word%d' % (n, n),
+                         date='2026112%d' % n) for n in range(8)]
+        with mock.patch.object(suggestions.youtube_scan, 'scan', side_effect=scan):
+            _, _, st = self.run_batch(7)
+        items = st['result']['items']
+        self.assertEqual(len(items), 2)
+        self.assertIn('Only 2 distinct videos found; try again later or link a broader plan.', st['result']['warnings'])
 
     def test_expired_connection(self):
         _, _, st = self.run_batch(7, Profiles(error=youtube.ConnectionExpired('gone')))

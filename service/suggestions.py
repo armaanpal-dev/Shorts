@@ -1,5 +1,6 @@
 """Suggestion batches: ranked source videos and Shorts for a connected channel, with deep review of the top 3."""
 import json
+import re
 import logging
 import os
 import secrets
@@ -30,6 +31,11 @@ NO_KEY = 'Frame-by-frame review needs a Gemini key; ranked from titles, stats an
 QUOTA = 'The AI quota ran out, so some suggestions were ranked from views per day only.'
 NO_QUERIES = 'Link a saved plan or connect a channel with uploads first.'
 RECONNECT = 'Reconnect your channel.'
+SHORT_POOL = 'Only %d distinct videos found; try again later or link a broader plan.'
+PER_CHANNEL = 2
+SIMILAR = 0.6
+STOPWORDS = {'hindi', 'english', 'tamil', 'telugu', 'kannada', 'malayalam', 'bengali', 'marathi', 'punjabi', 'urdu',
+             'highlights', 'highlight', 'full', 'match', 'vs', 'v', 'official', 'video', 'videos', 'shorts', 'short'}
 SCREEN_INSTRUCTIONS = (
     'Rank these YouTube videos as sources for Shorts on the channel described in profile. Return JSON '
     '{"items": [{id, score (0-100), fit_reason, viral_reason, short_angle}]} with one entry per candidate id. '
@@ -188,7 +194,7 @@ class Suggestions:
             logger.warning('Suggestion screening hit an AI error for batch %s', task)
             status = 'partial'
         self._fallback_scores(pool)
-        pool.sort(key=lambda c: c['score'], reverse=True)
+        pool = _distinct(pool)
 
         key, models, _ = editorial.vision_settings()
         if status == 'partial':
@@ -217,7 +223,10 @@ class Suggestions:
                     warnings.append(QUOTA)
             pool.sort(key=lambda c: c['score'], reverse=True)
 
+        pool = _distinct(pool)
         chosen = self._select(pool, size)
+        if len(chosen) < size:
+            warnings.append(SHORT_POOL % len(chosen))
         licenses = _licenses([c['id'] for c in chosen if c['rights'] != 'yours'])
         for c in chosen:
             if c['rights'] != 'yours':
@@ -327,6 +336,31 @@ class Suggestions:
         return {k: c[k] for k in ('id', 'kind', 'title', 'url', 'channel', 'views', 'views_per_day', 'duration',
                                   'upload_date', 'score', 'fit_reason', 'viral_reason', 'short_angle', 'rights',
                                   'deep_review', 'evidence')}
+
+
+def _tokens(title):
+    words = re.sub(r'[^\w\s]|_', ' ', str(title or '').lower()).split()
+    return {w for w in words if w not in STOPWORDS}
+
+
+def _similar(a, b):
+    if a['channel'] and a['channel'] == b['channel'] and a.get('upload_date') and a['upload_date'] == b.get('upload_date'):
+        return True
+    ta, tb = a['_tokens'], b['_tokens']
+    return bool(ta and tb) and len(ta & tb) / len(ta | tb) >= SIMILAR
+
+
+def _distinct(pool):
+    """Highest score first; drop near-duplicates of kept items and cap items per source channel."""
+    kept, per_channel = [], {}
+    for c in sorted(pool, key=lambda c: c['score'], reverse=True):
+        c['_tokens'] = _tokens(c['title'])
+        channel = c['channel'].lower()
+        if per_channel.get(channel, 0) >= PER_CHANNEL or any(_similar(c, k) for k in kept):
+            continue
+        per_channel[channel] = per_channel.get(channel, 0) + 1
+        kept.append(c)
+    return kept
 
 
 class _NoQueries(Exception):
