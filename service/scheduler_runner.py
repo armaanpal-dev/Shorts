@@ -130,7 +130,10 @@ class Runner:
             channels = [r['channel_id'] for r in db.execute(
                 "SELECT DISTINCT channel_id FROM schedule_slots WHERE state IN ('planned','needs_connection')").fetchall()]
         started = 0
+        busy = False
         for channel_id in channels:
+            if busy:
+                break
             connection = self._connection(channel_id)
             with self.store.connect() as db:
                 if connection is None:
@@ -174,6 +177,14 @@ class Runner:
                         'confirmed': flags['rights_confirmed'] is True, 'metadata': meta,
                         'access_token': connection['access_token'], 'channel_id': channel_id,
                         'publish_at': slot['publish_at']})
+                except youtube.SlotsBusy:
+                    # Upload slots are full: requeue uncounted and retry on a later tick.
+                    with self.store.connect() as db:
+                        db.execute("UPDATE schedule_slots SET state='planned',message='',started=NULL,updated=? "
+                                   "WHERE id=? AND state='uploading'", (time.time(), slot['id']))
+                    started -= 1
+                    busy = True
+                    break
                 except youtube.ConnectionExpired:
                     with self.store.connect() as db:
                         db.execute("UPDATE schedule_slots SET state='needs_connection',message=?,started=NULL,updated=? "

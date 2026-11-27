@@ -21,6 +21,10 @@ class YouTubeError(ValueError):
     pass
 
 
+class SlotsBusy(YouTubeError):
+    pass
+
+
 class ConnectionExpired(YouTubeError):
     pass
 
@@ -200,7 +204,7 @@ class Uploads:
         if connected['id'] != raw.get('channel_id'):
             raise YouTubeError('The selected Google channel changed. Connect again and review the channel.')
         if not SLOTS.acquire(blocking=False):
-            raise YouTubeError('Two uploads are already running. Wait for one to finish.')
+            raise SlotsBusy('Two uploads are already running. Wait for one to finish.')
         started = False
         inserted = False
         try:

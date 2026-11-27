@@ -189,6 +189,32 @@ class RunnerTests(unittest.TestCase):
         slot = self.schedule.list('o', 'UC1')[0]
         self.assertEqual((slot['state'], slot['message']), ('needs_review', 'nope'))
 
+    def test_busy_slots_requeue_uncounted(self):
+        self.add(4)
+        def start(job, clip, raw):
+            if self.uploads.start.call_count > 2:
+                raise youtube.SlotsBusy('Two uploads are already running. Wait for one to finish.')
+            self.record(job, clip, raw)
+        self.uploads.start.side_effect = start
+        self.assertEqual(self.runner.tick(NOW), 2)
+        slots = self.schedule.list('o', 'UC1')
+        self.assertEqual([s['state'] for s in slots], ['uploading', 'uploading', 'planned', 'planned'])
+        with self.store.connect() as db:
+            nulls = db.execute("SELECT COUNT(*) FROM schedule_slots WHERE state='planned' AND started IS NULL").fetchone()[0]
+        self.assertEqual(nulls, 2)
+        day = datetime(NOW.year, NOW.month, NOW.day, tzinfo=timezone.utc).timestamp()
+        self.assertEqual(self.runner._used('UC1', day), 2)
+        # slots free up: the remaining two start on the next tick
+        self.uploads.start.side_effect = self.record
+        self.assertEqual(self.runner.tick(NOW + timedelta(minutes=1)), 2)
+        self.assertEqual(self.states().count('uploading'), 4)
+
+    def test_non_busy_error_still_needs_review(self):
+        self.add(2)
+        self.uploads.start.side_effect = youtube.YouTubeError('other problem')
+        self.runner.tick(NOW)
+        self.assertEqual(self.states(), ['needs_review', 'needs_review'])
+
 
 T1, T2 = 'a' * 40, 'b' * 40
 OWNER1 = hashlib.sha256(T1.encode()).hexdigest()
