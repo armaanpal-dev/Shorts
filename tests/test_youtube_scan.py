@@ -66,8 +66,8 @@ class ScanTests(unittest.TestCase):
         opts = y.call_args[0][0]
         self.assertEqual(opts['extract_flat'], 'in_playlist')
         inst = y.return_value
-        self.assertEqual(inst.extract_info.call_args[0][0], 'ytsearch5:cats')
-        self.assertIs(inst.extract_info.call_args[1].get('download'), False)
+        self.assertEqual(inst.extract_info.call_args_list[0][0][0], 'ytsearch5:cats')
+        self.assertIs(inst.extract_info.call_args_list[0][1].get('download'), False)
 
     def test_store_cache(self):
         store = mock.MagicMock()
@@ -94,6 +94,37 @@ class ScanTests(unittest.TestCase):
         self.assertTrue(out[0]['is_short'])
         self.assertEqual(out[0]['views_per_day'], 1000.0)
         self.assertEqual(out[0]['channel_url'], 'https://www.youtube.com/channel/UC1')
+
+    def test_checked_at(self):
+        out, _ = self.run_scan([entry()])
+        self.assertEqual(out[0]['checked_at'], '2026-11-27T00:00:00Z')
+
+    def test_enrichment_gives_views_per_day(self):
+        flat = entry('f', views=5000, days=None)
+        inst = mock.MagicMock(); inst.__enter__.return_value = inst
+        inst.extract_info.side_effect = [{'entries': [flat]}, {'upload_date': '20261117', 'duration': 30, 'view_count': 5000}]
+        with mock.patch('yt_dlp.YoutubeDL', mock.MagicMock(return_value=inst)):
+            out = youtube_scan.scan('cats', now=NOW)
+        self.assertEqual(out[0]['upload_date'], '2026-11-17')
+        self.assertEqual(out[0]['views_per_day'], 500.0)
+        self.assertFalse(inst.extract_info.call_args_list[1][1]['download'])
+
+    def test_enrichment_failure_keeps_item(self):
+        inst = mock.MagicMock(); inst.__enter__.return_value = inst
+        inst.extract_info.side_effect = [{'entries': [entry('f', days=None)]}, RuntimeError('x')]
+        with mock.patch('yt_dlp.YoutubeDL', mock.MagicMock(return_value=inst)):
+            out = youtube_scan.scan('cats', now=NOW)
+        self.assertEqual(len(out), 1); self.assertIsNone(out[0]['views_per_day'])
+
+    def test_api_403_returns_empty_and_not_cached(self):
+        import requests
+        os.environ['YOUTUBE_API_KEY'] = 'k'
+        r = mock.Mock(status_code=403); r.json.return_value = {'error': {'message': 'quota'}}
+        r.raise_for_status.side_effect = requests.HTTPError('403')
+        store = mock.MagicMock(); store.cached_research.return_value = None
+        with mock.patch('requests.get', return_value=r):
+            self.assertEqual(youtube_scan.scan('cats', now=NOW, store=store), [])
+        store.save_research.assert_not_called()
 
     def test_api_failure_returns_empty(self):
         os.environ['YOUTUBE_API_KEY'] = 'k'
