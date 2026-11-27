@@ -86,7 +86,7 @@ def youtube_url(value):
     return 'https://www.youtube.com/watch?v=' + video_id
 
 
-def download(url, folder, progress=lambda _: None, max_duration=None, max_bytes=2 * 1024**3, deadline_seconds=1800, audio_only=False):
+def download(url, folder, progress=lambda _: None, max_duration=None, max_bytes=2 * 1024**3, deadline_seconds=1800, audio_only=False, max_height=None, section_seconds=None):
     from yt_dlp import YoutubeDL
     url = youtube_url(url)
     progress('Downloading audio for analysis…' if audio_only else 'Downloading the source video…')
@@ -132,6 +132,12 @@ def download(url, folder, progress=lambda _: None, max_duration=None, max_bytes=
         'buffersize': 1024 * 1024, 'noresizebuffer': True,
         'match_filter': check_info, 'progress_hooks': [check_progress], 'postprocessor_hooks':[lambda _:checkpoint()],
     }
+    if max_height and not audio_only:
+        options['format'] = f'bv*[height<={int(max_height)}]+ba/b[height<={int(max_height)}]/worst'
+    if section_seconds:
+        from yt_dlp.utils import download_range_func
+        options['download_ranges'] = download_range_func(None, [(0, section_seconds)])
+        options['force_keyframes_at_cuts'] = False
     runtimes = {name: {'path': path} for name in ('deno', 'node') if (path := shutil.which(name))}
     if runtimes:
         options['js_runtimes'] = runtimes

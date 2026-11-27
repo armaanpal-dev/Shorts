@@ -94,7 +94,10 @@ def inspect_video(source, duration, title='', progress=lambda message: None, sta
                 result['ranges'].append({'start': a, 'end': b})
             except JobCancelled:
                 raise
-            except (OSError, RuntimeError, ValueError, TimeoutError):
+            except (OSError, RuntimeError, ValueError, TimeoutError) as error:
+                cause = error.__cause__ if error.__cause__ is not None else error
+                if getattr(cause, 'kind', None) == 'rate_limit':
+                    result['quota'] = True
                 result['warnings'].append(f'Video review could not cover {a:.0f}–{b:.0f} seconds.')
                 # Avoid hammering a failed provider for every remaining window.
                 break

@@ -33,6 +33,6 @@ async function request(path, options = {}, project = null, timeout = 20000, same
   if (project) headers.Authorization = 'Bearer ' + project.token;
   const response = await fetch((sameOrigin ? '' : apiBase) + path, {...options, headers, signal:AbortSignal.timeout(timeout)});
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) {const error = new Error(data?.error || 'The service is unavailable. Please try again shortly.'); error.status = response.status; throw error;}
+  if (!response.ok || !data) {const error = new Error(data?.error || 'The service is unavailable. Please try again shortly.'); error.status = response.status; error.data = data; throw error;}
   return data;
 }

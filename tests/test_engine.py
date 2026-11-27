@@ -42,6 +42,32 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(source, folder/'source.mp4')
             self.assertEqual(info['duration'], 120)
 
+    def _capture_options(self, **kwargs):
+        from yt_dlp import YoutubeDL
+        seen = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            def extract(ydl, url, download):
+                seen.update(ydl.params)
+                (folder/'source.mp4').write_bytes(b'x')
+                return {'id':'abcdefghijk', 'title':'T', 'ext':'mp4', 'duration':120}
+            with patch.object(YoutubeDL, 'extract_info', extract):
+                engine.download('https://youtu.be/abcdefghijk', folder, **kwargs)
+        return seen
+
+    def test_download_low_quality_section_options(self):
+        params = self._capture_options(max_height=480, section_seconds=1200)
+        self.assertEqual(params['format'], 'bv*[height<=480]+ba/b[height<=480]/worst')
+        self.assertTrue(callable(params['download_ranges']))
+        self.assertIs(params['force_keyframes_at_cuts'], False)
+
+    def test_download_default_options_unchanged(self):
+        params = self._capture_options()
+        self.assertTrue(params['format'].startswith('bestvideo[ext=mp4][vcodec^=avc1][height<=1080]'))
+        self.assertNotIn('download_ranges', params)
+        self.assertNotIn('force_keyframes_at_cuts', params)
+        self.assertEqual(self._capture_options(audio_only=True)['format'], 'bestaudio[ext=m4a]/bestaudio/best')
+
     def test_download_preserves_duration_rejection(self):
         from yt_dlp import YoutubeDL
         def extract(ydl, url, download):

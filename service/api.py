@@ -18,6 +18,10 @@ from service import cloud_storage
 from service import llm
 from service.channel_research import Research
 from service.channel_planner import ConfirmNeeded, Planner, PlannerBusy
+from service.channel_profile import Profiles
+from service.suggestions import Suggestions
+from service.schedule import Schedule
+from service.scheduler_runner import Runner
 from service.automatic_uploads import AutomaticUploads, settings as automatic_settings
 
 log = logging.getLogger('shortlist')
@@ -32,7 +36,13 @@ class API:
         self.accounts = Accounts(self.store)
         self.channel_research = Research(self.store)
         self.planner = Planner(self.store)
+        self.profiles = Profiles(self.store)
+        self.suggestions = Suggestions(self.store, self.profiles)
         self.automatic = AutomaticUploads(self.store,self.youtube_connections,self.youtube)
+        self.schedule = Schedule(self.store)
+        self.runner = Runner(self.store, self.youtube_connections, self.youtube)
+        if os.getenv('SHORTLIST_SCHEDULER', '1') != '0':
+            self.runner.run_forever()
 
     def __call__(self, env, start_response):
         origin = env.get('HTTP_ORIGIN', '')
@@ -65,6 +75,7 @@ class API:
                 saved = self.youtube_connections.create(raw.get('access_token'), raw.get('expires_in'))
                 self.accounts.profile(saved['channel'])
                 self.automatic.resume(saved)
+                self.runner.register(saved['channel']['id'], saved['connection_id'])
                 return respond('200 OK', saved)
             if path in ('/api/account','/api/account/import') and method == 'POST':
                 raw = self.body(env)
@@ -82,6 +93,7 @@ class API:
             if path == '/api/youtube/session' and method == 'POST':
                 saved=self.youtube_connections.restore(self.body(env).get('connection_id'))
                 self.automatic.resume(saved)
+                self.runner.register(saved['channel']['id'], saved['connection_id'])
                 return respond('200 OK',saved)
             if path == '/api/youtube/disconnect' and method == 'POST':
                 return respond('200 OK', self.youtube_connections.disconnect(self.body(env).get('connection_id')))
@@ -110,22 +122,13 @@ class API:
                         interest = raw.get('interest', '')
                         if not isinstance(interest, str) or len(interest) > 120 or re.search(r'[\r\n<>]', interest): raise ValueError('Interest must be one line of at most 120 characters.')
                         if path.endswith('/estimate'): return respond('200 OK', self.planner.estimate(interest))
-                        client = self.client_hash(env)
-                        now = time.time()
-                        with self.store.connect() as db:
-                            db.execute('BEGIN IMMEDIATE')
-                            total = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE created>?', (now - 86400,)).fetchone()[0] + db.execute('SELECT COUNT(*) FROM channel_research_tasks WHERE created>?', (now - 86400,)).fetchone()[0]
-                            own = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE client=? AND created>?', (client, now - 86400)).fetchone()[0]
-                            if total >= int(os.getenv('AI_RESEARCH_DAILY_LIMIT', '20')) or own >= int(os.getenv('AI_RESEARCH_CHANNEL_LIMIT', '8')):
-                                raise LimitError('The daily AI planning limit has been reached.')
-                            db.execute('INSERT INTO niche_ai_requests VALUES(?,?)', (client, now))
+                        client, now = self._reserve_ai_start(env, 'The daily AI planning limit has been reached.')
                         try:
                             started = self.planner.start(interest, raw.get('confirm') is True, owner)
                             return respond('200 OK', started)
                         except BaseException as exc:
                             # A failed start must not consume quota: release the slot reserved above.
-                            with self.store.connect() as db:
-                                db.execute('DELETE FROM niche_ai_requests WHERE client=? AND created=?', (client, now))
+                            self._release_ai_start(client, now)
                             if isinstance(exc, ConfirmNeeded):
                                 return respond('409 Conflict', {'error': str(exc), 'percent': exc.percent, 'needs_confirm': True})
                             if isinstance(exc, PlannerBusy):
@@ -147,6 +150,101 @@ class API:
                     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80: raise ValueError('Name must be 1 to 80 characters.')
                     if not isinstance(package, dict) or len(json.dumps(package)) > 200_000: raise ValueError('Invalid channel package.')
                     return respond('200 OK', {'id': self.planner.save(package, name.strip(), package_id, owner)})
+            if method == 'POST' and path in ('/api/channel/profile', '/api/channel/link-package', '/api/suggestions/estimate', '/api/suggestions/start', '/api/suggestions/status', '/api/suggestions/latest'):
+                owner = self.planner_owner(env)
+                if not owner:
+                    return respond('401 Unauthorized', {'error': 'Missing or invalid planner token.'})
+                raw = self.body(env)
+                size = raw.get('size')
+                if path in ('/api/suggestions/estimate', '/api/suggestions/start') and (type(size) is not int or size not in (7, 14)):
+                    raise ValueError('Choose 7 or 14 suggestions.')
+                if path == '/api/suggestions/estimate':
+                    return respond('200 OK', self.suggestions.estimate(size))
+                if path == '/api/suggestions/status':
+                    task = raw.get('task_id')
+                    if not isinstance(task, str) or not re.fullmatch(r'[a-f0-9]{32}', task): raise ValueError('Invalid suggestions request.')
+                    result = self.suggestions.status(task, owner)
+                    return respond('200 OK', result) if result else respond('404 Not Found', {'error': 'Suggestions not found.'})
+                package_id = raw.get('package_id')
+                if path == '/api/channel/link-package':
+                    if not isinstance(package_id, str) or not re.fullmatch(r'[a-f0-9]{32}', package_id): raise ValueError('Invalid package id.')
+                    if not any(p['id'] == package_id for p in self.planner.list(owner)):
+                        return respond('404 Not Found', {'error': 'Package not found.'})
+                try:
+                    connection = self.youtube_connections.get(raw.get('connection_id'))
+                    if path == '/api/channel/profile':
+                        return respond('200 OK', self.profiles.get(connection, owner, raw.get('refresh') is True))
+                    if path == '/api/channel/link-package':
+                        return respond('200 OK', self.profiles.link_package(package_id, connection, owner))
+                    if path == '/api/suggestions/latest':
+                        result = self.suggestions.latest(connection['channel']['id'], owner)
+                        return respond('200 OK', result) if result else respond('404 Not Found', {'error': 'No suggestions yet.'})
+                    client, now = self._reserve_ai_start(env, 'The daily AI suggestion limit has been reached.')
+                    try:
+                        return respond('200 OK', self.suggestions.start(connection, owner, size, raw.get('confirm') is True))
+                    except BaseException as exc:
+                        # A failed start must not consume quota: release the slot reserved above.
+                        self._release_ai_start(client, now)
+                        if isinstance(exc, ConfirmNeeded):
+                            return respond('409 Conflict', {'error': str(exc), 'percent': exc.percent, 'needs_confirm': True})
+                        if isinstance(exc, PlannerBusy):
+                            raise LimitError(str(exc))
+                        raise
+                except youtube.ConnectionExpired:
+                    return respond('401 Unauthorized', {'error': 'Reconnect your channel.', 'reconnect': True})
+            if method == 'POST' and path in ('/api/schedule/propose', '/api/schedule/validate', '/api/schedule/save', '/api/schedule/list', '/api/schedule/update', '/api/schedule/cancel', '/api/schedule/recommend'):
+                owner = self.planner_owner(env)
+                if not owner:
+                    return respond('401 Unauthorized', {'error': 'Missing or invalid planner token.'})
+                raw = self.body(env)
+                name = path.rsplit('/', 1)[1]
+                if name == 'propose':
+                    return respond('200 OK', self.schedule.propose(raw.get('clips'), raw.get('start_date'), raw.get('days'), raw.get('per_day'), raw.get('times'), raw.get('tz', 'UTC'), raw.get('best_hours'), raw.get('best_hours_tz', 'local')))
+                if name in ('update', 'cancel'):
+                    slot_id = raw.get('id')
+                    if not isinstance(slot_id, str) or not re.fullmatch(r'[a-f0-9]{16}', slot_id): raise ValueError('Invalid slot id.')
+                    if name == 'cancel':
+                        if not self.schedule.cancel(slot_id, owner):
+                            return respond('404 Not Found', {'error': 'Slot not found.'})
+                        return respond('200 OK', {'ok': True})
+                    try:
+                        flags = {k: v for k, v in self.schedule._get(slot_id, owner)['metadata'].items() if k in ('made_for_kids', 'rights_confirmed')}
+                        updated = self.schedule.update(slot_id, owner, raw.get('publish_at'), raw.get('metadata'))
+                    except LookupError:
+                        return respond('404 Not Found', {'error': 'Slot not found.'})
+                    if raw.get('metadata') is not None:
+                        self.schedule_flags([slot_id], flags)
+                        updated['metadata'].update(flags)
+                    return respond('200 OK', updated)
+                slots = raw.get('slots')
+                if name in ('validate', 'save') and (not isinstance(slots, list) or len(slots) > 300 or any(not isinstance(s, dict) for s in slots)):
+                    raise ValueError('Provide at most 300 slots.')
+                if name == 'save':
+                    jobs = raw.get('jobs')
+                    if any(not isinstance(s.get('job'), str) or type(s.get('clip')) is not int or not 0 <= s['clip'] < 100 for s in slots): raise ValueError('Each slot needs a job and a clip number.')
+                    if type(raw.get('made_for_kids')) is not bool: raise ValueError('Choose whether these Shorts are made for kids.')
+                    if raw.get('confirmed') is not True: raise ValueError('Confirm you have the rights to publish these Shorts.')
+                    if not isinstance(raw.get('metadata'), dict): raise ValueError('Metadata is missing.')
+                    for job in {s['job'] for s in slots}:
+                        token = jobs.get(job) if isinstance(jobs, dict) else None
+                        if not isinstance(token, str) or len(token) > 200 or not self.store.authorized(job, token):
+                            return respond('404 Not Found', {'error': 'Project not found.'})
+                try:
+                    connection = self.youtube_connections.get(raw.get('connection_id'))
+                except youtube.ConnectionExpired:
+                    return respond('401 Unauthorized', {'error': 'Reconnect your channel.', 'reconnect': True})
+                channel_id = connection['channel']['id']
+                if name == 'validate':
+                    return respond('200 OK', self.schedule.validate(slots, channel_id, tz=raw.get('tz', 'UTC')))
+                if name == 'list':
+                    return respond('200 OK', {'slots': self.schedule.list(owner, channel_id)})
+                if name == 'recommend':
+                    profile = self.profiles.get(connection, owner)
+                    return respond('200 OK', {'best_hours': profile.get('best_hours') or [], 'best_hours_tz': profile.get('best_hours_tz', 'local'), 'basis': profile.get('best_hours_basis', '')})
+                ids = self.schedule.save(slots, owner, channel_id, raw['metadata'], raw.get('accept_warnings') is True)
+                self.schedule_flags(ids, {'made_for_kids': raw['made_for_kids'], 'rights_confirmed': True})
+                self.runner.register(channel_id, raw.get('connection_id'))
+                return respond('200 OK', {'ids': ids})
             if path=='/api/ai/niche-plan' and method=='POST':
                 raw=self.body(env)
                 niche=raw.get('niche','')
@@ -341,6 +439,32 @@ class API:
             log.exception('Request failed for %s', path)
             return respond('500 Internal Server Error', {'error': 'The service could not complete this request. Please try again.'})
 
+    def schedule_flags(self, ids, flags):
+        """Keep the made-for-kids choice and rights confirmation on each slot's metadata for the runner."""
+        with self.store.connect() as db:
+            for slot_id in ids:
+                row = db.execute('SELECT metadata FROM schedule_slots WHERE id=?', (slot_id,)).fetchone()
+                meta = json.loads(row['metadata'] or '{}')
+                meta.update(flags)
+                db.execute('UPDATE schedule_slots SET metadata=? WHERE id=?', (json.dumps(meta), slot_id))
+
+    def _reserve_ai_start(self, env, message):
+        """Reserve one AI start slot against the shared daily and per-client limits; returns (client, now)."""
+        client, now = self.client_hash(env), time.time()
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            total = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE created>?', (now - 86400,)).fetchone()[0] + db.execute('SELECT COUNT(*) FROM channel_research_tasks WHERE created>?', (now - 86400,)).fetchone()[0]
+            own = db.execute('SELECT COUNT(*) FROM niche_ai_requests WHERE client=? AND created>?', (client, now - 86400)).fetchone()[0]
+            if total >= int(os.getenv('AI_RESEARCH_DAILY_LIMIT', '20')) or own >= int(os.getenv('AI_RESEARCH_CHANNEL_LIMIT', '8')):
+                raise LimitError(message)
+            db.execute('INSERT INTO niche_ai_requests VALUES(?,?)', (client, now))
+        return client, now
+
+    def _release_ai_start(self, client, now):
+        # A failed start must not consume quota.
+        with self.store.connect() as db:
+            db.execute('DELETE FROM niche_ai_requests WHERE client=? AND created=?', (client, now))
+
     @staticmethod
     def planner_owner(env):
         token = env.get('HTTP_AUTHORIZATION', '').removeprefix('Bearer ')
@@ -389,18 +513,8 @@ class API:
 
     @staticmethod
     def metadata(raw):
-        meta = {}
-        for name, limit in [('title',100), ('caption',300), ('description',4000)]:
-            value = raw.get(name)
-            if not isinstance(value, str) or not value.strip() or len(value) > limit:
-                raise ValueError(f'{name} is required and must be at most {limit} characters.')
-            meta[name] = value.strip()
-        for name in ('tags', 'hashtags'):
-            value = raw.get(name, [])
-            if not isinstance(value, list) or len(value) > 15 or any(not isinstance(x,str) or len(x)>60 for x in value):
-                raise ValueError(f'{name} must contain at most 15 entries of 60 characters each.')
-            meta[name] = [x.strip() for x in value if x.strip()]
-        return meta
+        from service import metadata_rules
+        return metadata_rules.validate(raw)
 
     @staticmethod
     def file(path, env, start, headers, download=False):
