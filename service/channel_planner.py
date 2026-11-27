@@ -101,14 +101,14 @@ class Planner:
             daily = 1000000
         return {'tokens': tokens, 'percent_of_daily': int(round(100 * tokens / max(daily, 1)))}
 
-    def create_task(self, interest):
+    def create_task(self, interest, owner=''):
         task, now = secrets.token_hex(16), time.time()
         with self.store.connect() as db:
-            db.execute('INSERT INTO planner_tasks VALUES(?,?,?,?,?,?,?)',
-                       (task, interest, now, now, 'processing', 'Searching what’s viral now…', None))
+            db.execute('INSERT INTO planner_tasks VALUES(?,?,?,?,?,?,?,?)',
+                       (task, interest, now, now, 'processing', 'Searching what’s viral now…', None, owner))
         return task
 
-    def start(self, interest, confirm=False):
+    def start(self, interest, confirm=False, owner=''):
         interest = _text(interest, 200)
         key, models, _ = editorial.vision_settings()
         if not key or not models:
@@ -119,7 +119,7 @@ class Planner:
         if not SLOT.acquire(blocking=False):
             raise PlannerBusy('A channel plan is already being researched. Try again when it finishes.')
         try:
-            task = self.create_task(interest)
+            task = self.create_task(interest, owner)
             threading.Thread(target=self._run_released, args=(task, interest), daemon=True).start()
         except BaseException:
             SLOT.release()
@@ -132,10 +132,10 @@ class Planner:
         finally:
             SLOT.release()
 
-    def status(self, task_id):
+    def status(self, task_id, owner=None):
         with self.store.connect() as db:
             row = db.execute('SELECT * FROM planner_tasks WHERE id=?', (task_id,)).fetchone()
-        if not row:
+        if not row or (owner is not None and row['owner'] != owner):
             return None
         if row['status'] == 'processing' and row['updated'] < time.time() - STALE:
             return {'status': 'failed', 'message': 'This plan was interrupted. Start a new one.', 'result': None}
@@ -276,27 +276,32 @@ class Planner:
                              for x in g.get('alternatives') or [] if isinstance(x, dict)][:3],
         }
 
-    def save(self, package, name, package_id=None):
+    def save(self, package, name, package_id=None, owner=''):
         now, data = time.time(), json.dumps(package)
         name = _text(name, 120) or 'Untitled channel'
         with self.store.connect() as db:
-            if package_id and db.execute('SELECT 1 FROM channel_packages WHERE id=?', (package_id,)).fetchone():
-                db.execute('UPDATE channel_packages SET name=?,package=?,updated=? WHERE id=?', (name, data, now, package_id))
+            if package_id and db.execute('SELECT 1 FROM channel_packages WHERE id=? AND owner=?', (package_id, owner)).fetchone():
+                db.execute('UPDATE channel_packages SET name=?,package=?,updated=? WHERE id=? AND owner=?',
+                           (name, data, now, package_id, owner))
                 return package_id
             package_id = secrets.token_hex(16)
-            db.execute('INSERT INTO channel_packages VALUES(?,?,?,?,?,?)', (package_id, name, now, now, data, None))
+            db.execute('INSERT INTO channel_packages VALUES(?,?,?,?,?,?,?)', (package_id, name, now, now, data, None, owner))
         return package_id
 
-    def list(self):
+    def list(self, owner=''):
         with self.store.connect() as db:
-            rows = db.execute('SELECT * FROM channel_packages ORDER BY updated DESC').fetchall()
+            rows = db.execute('SELECT * FROM channel_packages WHERE owner=? ORDER BY updated DESC', (owner,)).fetchall()
         return [{'id': r['id'], 'name': r['name'], 'created': r['created'], 'updated': r['updated'],
                  'package': json.loads(r['package']), 'channel_id': r['channel_id']} for r in rows]
 
-    def delete(self, package_id):
+    def delete(self, package_id, owner=''):
         with self.store.connect() as db:
-            db.execute('DELETE FROM channel_packages WHERE id=?', (package_id,))
+            if not db.execute('SELECT 1 FROM channel_packages WHERE id=? AND owner=?', (package_id, owner)).fetchone():
+                return False
+            db.execute('DELETE FROM channel_packages WHERE id=? AND owner=?', (package_id, owner))
+        return True
 
-    def link(self, package_id, channel_id):
+    def link(self, package_id, channel_id, owner=''):
         with self.store.connect() as db:
-            db.execute('UPDATE channel_packages SET channel_id=?,updated=? WHERE id=?', (channel_id, time.time(), package_id))
+            db.execute('UPDATE channel_packages SET channel_id=?,updated=? WHERE id=? AND owner=?',
+                       (channel_id, time.time(), package_id, owner))

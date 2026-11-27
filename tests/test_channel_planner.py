@@ -151,6 +151,29 @@ class PlannerTests(unittest.TestCase):
         finally:
             channel_planner.SLOT.release()
 
+    def test_owner_scoping(self):
+        pid = self.planner.save({'niche': {'name': 'n'}}, 'Mine', owner='A')
+        self.assertEqual(self.planner.list('B'), [])
+        self.assertFalse(self.planner.delete(pid, 'B'))
+        self.assertNotEqual(self.planner.save({}, 'x', pid, 'B'), pid)
+        self.planner.link(pid, 'UC1', 'B')
+        self.assertIsNone(self.planner.list('A')[0]['channel_id'])
+        task = self.planner.create_task('x', 'A')
+        self.assertIsNotNone(self.planner.status(task, 'A'))
+        self.assertIsNone(self.planner.status(task, 'B'))
+        self.assertTrue(self.planner.delete(pid, 'A'))
+
+    def test_owner_column_migrated(self):
+        import sqlite3
+        root = tempfile.mkdtemp()
+        self.addCleanup(__import__('shutil').rmtree, root, True)
+        Store(root)
+        db = sqlite3.connect(os.path.join(root, 'shortlist.db') if os.path.exists(os.path.join(root, 'shortlist.db')) else Store(root).db)
+        db.executescript('DROP TABLE channel_packages; CREATE TABLE channel_packages (id TEXT PRIMARY KEY, name TEXT, created REAL, updated REAL, package TEXT, channel_id TEXT);')
+        db.commit(); db.close()
+        store = Store(root)
+        self.assertEqual(channel_planner.Planner(store).list('A'), [])
+
     def test_packages_crud(self):
         pid = self.planner.save({'niche': {'name': 'n'}}, 'My plan')
         self.assertEqual([p['id'] for p in self.planner.list()], [pid])
