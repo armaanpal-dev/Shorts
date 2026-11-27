@@ -175,6 +175,22 @@ function recommendedAt(i, start, tz) {
   const [y, m, d] = start.split('-').map(Number);
   return parts(Date.UTC(y, m - 1, d, h), tz).time;
 }
+// Distinct recommended times first; extra slots go 2h+ after them (or before, if that passes 23:00), within 08:00-23:00.
+function dayTimes(perDay, start, tz) {
+  const n = sched.best.length ? sched.best.length : 2;
+  const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const used = [];
+  for (let i = 0; i < Math.min(n, perDay); i++) { const m = toMin(recommendedAt(i, start, tz)); if (!used.includes(m)) used.push(m); }
+  const free = m => used.every(u => Math.abs(u - m) >= 120);
+  while (used.length < perDay) {
+    let pick = null;
+    for (let m = Math.max(...used) + 120; m <= 23 * 60 && pick === null; m += 30) if (free(m)) pick = m;
+    for (let m = Math.min(...used) - 120; m >= 8 * 60 && pick === null; m -= 30) if (free(m)) pick = m;
+    for (let m = 8 * 60; m <= 23 * 60 && pick === null; m += 30) if (!used.includes(m)) pick = m;
+    used.push(pick);
+  }
+  return used.map(m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+}
 function intIn(sel, low, high) { const n = Number($(sel).value); return Number.isInteger(n) && n >= low && n <= high ? n : null; }
 async function recommend(ch) {
   try {
@@ -195,7 +211,7 @@ async function fill() {
   $('#sc-msg').textContent = 'Filling your schedule…';
   await recommend(ch);
   // Slot i of each day uses best_hours[i % len] (or the default 18:00/20:00); the chip shows the same time.
-  const times = Array.from({length:perDay}, (_, i) => recommendedAt(i, start, tz));
+  const times = dayTimes(perDay, start, tz);
   try {
     const out = await P.call('/api/schedule/propose', {clips:clips().map(c => ({job:c.job.id, clip:c.clip.index})), start_date:start, days, per_day:perDay, times, tz, best_hours:sched.best, best_hours_tz:sched.bestTz});
     sched.tz = tz;

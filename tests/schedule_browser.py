@@ -131,6 +131,10 @@ with tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#sc-table tbody tr')).to_have_count(6)
         expect(page.locator('#sc-save')).to_have_text('Schedule 6 Shorts')
         expect(page.locator('#sc-table tbody tr').first).to_contain_text('Alt title 1-0')
+        filled = [page.locator('#sc-table tbody tr').nth(i).locator('.sc-time').input_value() for i in range(6)]
+        assert filled[:3] == ['18:00', '20:00', '22:00'] and filled[3:] == filled[:3], filled
+        chips = [page.locator('#sc-table tbody tr').nth(i).locator('.sc-rec').inner_text() for i in range(3)]
+        assert chips == ['Use recommended (6:00 PM)', 'Use recommended (8:00 PM)', 'Use recommended (10:00 PM)'], chips
         rec = page.locator('#sc-table tbody tr').nth(1).locator('.sc-rec')
         expect(rec).to_have_text('Use recommended (8:00 PM)')
         expect(rec).to_have_attribute('title', 'Based on similar channels')
