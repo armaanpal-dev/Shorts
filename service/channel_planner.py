@@ -15,6 +15,10 @@ STALE = 900
 CALLS = 3  # two grounded searches plus one structured package call
 
 
+class PlannerBusy(ValueError):
+    pass
+
+
 class ConfirmNeeded(ValueError):
     def __init__(self, percent):
         super().__init__('This plan uses about %d%% of your daily Gemini budget. Confirm to continue.' % percent)
@@ -113,7 +117,7 @@ class Planner:
         if percent > 50 and not confirm:
             raise ConfirmNeeded(percent)
         if not SLOT.acquire(blocking=False):
-            raise ValueError('A channel plan is already being researched. Try again when it finishes.')
+            raise PlannerBusy('A channel plan is already being researched. Try again when it finishes.')
         try:
             task = self.create_task(interest)
             threading.Thread(target=self._run_released, args=(task, interest), daemon=True).start()

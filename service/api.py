@@ -17,6 +17,7 @@ from service.accounts import Accounts
 from service import cloud_storage
 from service import llm
 from service.channel_research import Research
+from service.channel_planner import ConfirmNeeded, Planner, PlannerBusy
 from service.automatic_uploads import AutomaticUploads, settings as automatic_settings
 
 log = logging.getLogger('shortlist')
@@ -30,6 +31,7 @@ class API:
         self.youtube_connections = youtube.Connections()
         self.accounts = Accounts(self.store)
         self.channel_research = Research(self.store)
+        self.planner = Planner(self.store)
         self.automatic = AutomaticUploads(self.store,self.youtube_connections,self.youtube)
 
     def __call__(self, env, start_response):
@@ -94,6 +96,36 @@ class API:
                 focus=raw.get('focus','')
                 if not isinstance(focus,str) or len(focus)>120 or re.search(r'[\r\n<>]',focus): raise ValueError('Channel focus must be one line of at most 120 characters.')
                 return respond('200 OK',self.channel_research.start(connection,focus,raw.get('refresh',False)))
+            if path.startswith('/api/planner/'):
+                if path == '/api/planner/packages' and method == 'GET':
+                    return respond('200 OK', {'packages': self.planner.list()})
+                if method == 'POST' and path in ('/api/planner/estimate', '/api/planner/start', '/api/planner/status', '/api/planner/packages', '/api/planner/packages/delete'):
+                    raw = self.body(env)
+                    if path in ('/api/planner/estimate', '/api/planner/start'):
+                        interest = raw.get('interest', '')
+                        if not isinstance(interest, str) or len(interest) > 120 or re.search(r'[\r\n<>]', interest): raise ValueError('Interest must be one line of at most 120 characters.')
+                        if path.endswith('/estimate'): return respond('200 OK', self.planner.estimate(interest))
+                        try:
+                            return respond('200 OK', self.planner.start(interest, raw.get('confirm') is True))
+                        except ConfirmNeeded as exc:
+                            return respond('409 Conflict', {'error': str(exc), 'percent': exc.percent, 'needs_confirm': True})
+                        except PlannerBusy as exc:
+                            raise LimitError(str(exc))
+                    if path == '/api/planner/status':
+                        task = raw.get('task_id')
+                        if not isinstance(task, str) or not re.fullmatch(r'[a-f0-9]{32}', task): raise ValueError('Invalid planner request.')
+                        result = self.planner.status(task)
+                        return respond('200 OK', result) if result else respond('404 Not Found', {'error': 'Plan not found.'})
+                    package_id = raw.get('id')
+                    if path.endswith('/delete') or package_id is not None:
+                        if not isinstance(package_id, str) or not re.fullmatch(r'[a-f0-9]{32}', package_id): raise ValueError('Invalid package id.')
+                    if path.endswith('/delete'):
+                        self.planner.delete(package_id)
+                        return respond('200 OK', {'ok': True})
+                    name, package = raw.get('name'), raw.get('package')
+                    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80: raise ValueError('Name must be 1 to 80 characters.')
+                    if not isinstance(package, dict) or len(json.dumps(package)) > 200_000: raise ValueError('Invalid channel package.')
+                    return respond('200 OK', {'id': self.planner.save(package, name.strip(), package_id)})
             if path=='/api/ai/niche-plan' and method=='POST':
                 raw=self.body(env)
                 niche=raw.get('niche','')

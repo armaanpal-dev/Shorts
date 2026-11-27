@@ -143,6 +143,14 @@ class PlannerTests(unittest.TestCase):
         thread.return_value.start.assert_called_once()
         channel_planner.SLOT.release()
 
+    def test_busy_raises_planner_busy(self):
+        self.assertTrue(channel_planner.SLOT.acquire(blocking=False))
+        try:
+            with self.assertRaises(channel_planner.PlannerBusy):
+                self.planner.start('x', confirm=True)
+        finally:
+            channel_planner.SLOT.release()
+
     def test_packages_crud(self):
         pid = self.planner.save({'niche': {'name': 'n'}}, 'My plan')
         self.assertEqual([p['id'] for p in self.planner.list()], [pid])
