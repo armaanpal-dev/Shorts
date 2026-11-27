@@ -196,18 +196,25 @@ class Suggestions:
         elif not (key and models):
             warnings.append(NO_KEY)
         else:
+            quota = False
             for c in [c for c in pool if c['kind'] == 'source'][:DEEP_COUNT]:
                 self._update(task, 'Watching %s frame by frame…' % _text(c['title'], 80))
-                c['deep_review'] = self._deep(c)
+                c['deep_review'], quota = self._deep(c)
+                if quota:
+                    break
             top = pool[:RESCORE_TOP]
-            try:
-                self._apply(llm.complete(RESCORE_INSTRUCTIONS, {'profile': brief, 'candidates': [
-                    dict(self._brief(c), score=c['score'], moments=(c['deep_review'] or {}).get('moments', []))
-                    for c in top]}, tokens=3000), top)
-            except llm.AIError:
-                logger.warning('Suggestion re-scoring hit an AI error for batch %s', task)
+            if quota:
                 status = 'partial'
                 warnings.append(QUOTA)
+            else:
+                try:
+                    self._apply(llm.complete(RESCORE_INSTRUCTIONS, {'profile': brief, 'candidates': [
+                        dict(self._brief(c), score=c['score'], moments=(c['deep_review'] or {}).get('moments', []))
+                        for c in top]}, tokens=3000), top)
+                except llm.AIError:
+                    logger.warning('Suggestion re-scoring hit an AI error for batch %s', task)
+                    status = 'partial'
+                    warnings.append(QUOTA)
             pool.sort(key=lambda c: c['score'], reverse=True)
 
         chosen = self._select(pool, size)
@@ -276,20 +283,28 @@ class Suggestions:
     def _deep(self, c):
         folder = Path(tempfile.mkdtemp(prefix='shortlist-suggest-'))
         try:
-            # engine.download has no quality option; the duration and size caps bound the cost.
-            source, info = engine.download(c['url'], folder, progress=lambda _: None, max_duration=MAX_DURATION,
-                                           max_bytes=MAX_BYTES, audio_only=False)
+            caps = dict(progress=lambda _: None, max_duration=MAX_DURATION, max_bytes=MAX_BYTES, audio_only=False,
+                        max_height=480)
+            try:
+                source, info = engine.download(c['url'], folder, section_seconds=DEEP_WINDOWS * WINDOW, **caps)
+            except Exception:
+                logger.warning('Sectioned download failed for %s; retrying whole video at 480p', c['id'])
+                shutil.rmtree(folder, ignore_errors=True)
+                folder.mkdir(parents=True, exist_ok=True)
+                source, info = engine.download(c['url'], folder, **caps)
             duration = float(info.get('duration') or c['duration'] or 0)
             review = editorial.inspect_video(source, duration, title=c['title'], progress=lambda _: None,
                                              start=0, end=min(duration, DEEP_WINDOWS * WINDOW))
             moments = [{'start': e.get('start'), 'end': e.get('end'), 'observation': _text(e.get('observation')),
                         'opportunity': _text(e.get('opportunity'))}
                        for e in (review or {}).get('events') or [] if isinstance(e, dict)]
-            return {'status': (review or {}).get('status') or 'complete', 'moments': moments}
+            return {'status': (review or {}).get('status') or 'complete', 'moments': moments}, bool((review or {}).get('quota'))
+        except llm.AIError as error:
+            return {'status': 'failed', 'moments': [], 'note': _text(error, 160)}, True
         except Exception as error:
             logger.warning('Deep review failed for %s', c['id'], exc_info=True)
             return {'status': 'failed', 'moments': [],
-                    'note': 'Frame-by-frame review was not possible (%s). Ranked from the screening.' % _text(error, 160)}
+                    'note': 'Frame-by-frame review was not possible (%s). Ranked from the screening.' % _text(error, 160)}, False
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 

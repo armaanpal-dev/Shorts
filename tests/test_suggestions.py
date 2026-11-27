@@ -90,9 +90,10 @@ class SuggestionTests(unittest.TestCase):
         self.assertEqual(by['l7'], 'unknown')
 
     def deep(self, inspect, download=None):
-        self.folders = []
+        self.folders, self.dl_calls = [], []
 
-        def dl(url, folder, progress=None, max_duration=None, max_bytes=None, audio_only=False):
+        def dl(url, folder, **kw):
+            self.dl_calls.append(kw)
             self.folders.append(folder)
             p = folder / 'source.mp4'
             p.write_bytes(b'x')
@@ -112,6 +113,8 @@ class SuggestionTests(unittest.TestCase):
             self.assertLessEqual(call.kwargs['end'], 1200)
         self.assertEqual(d.call_args.kwargs['max_duration'], 3600)
         self.assertEqual(d.call_args.kwargs['max_bytes'], 400 * 1024 * 1024)
+        self.assertEqual(d.call_args.kwargs['max_height'], 480)
+        self.assertEqual(d.call_args.kwargs['section_seconds'], 1200)
         reviewed = [x for x in st['result']['items'] if x['deep_review']]
         self.assertTrue(reviewed)
         self.assertEqual(reviewed[0]['deep_review']['moments'][0]['opportunity'], 'p')
@@ -136,6 +139,38 @@ class SuggestionTests(unittest.TestCase):
         self.assertEqual(failed[0]['deep_review']['moments'], [])
         self.assertTrue(failed[0]['deep_review'].get('note'))
         self.assertGreater(failed[0]['score'], 0)
+
+    def test_sectioned_download_retries_without_section(self):
+        calls = []
+
+        def dl(url, folder, **kw):
+            calls.append(kw)
+            if kw.get('section_seconds'):
+                raise RuntimeError('ranges unsupported')
+            p = folder / 'source.mp4'
+            p.write_bytes(b'x')
+            return p, {'duration': 600}
+        ev = {'status': 'complete', 'events': [], 'warnings': []}
+        (_, _, st), _, i = self.deep(lambda *a, **k: ev, download=dl)
+        self.assertEqual(i.call_count, 3)
+        self.assertEqual(len(calls), 6)
+        self.assertTrue(all(c['max_height'] == 480 for c in calls))
+        self.assertNotIn('section_seconds', calls[1])
+
+    def test_deep_quota_stops_batch(self):
+        quota = {'status': 'unavailable', 'events': [], 'warnings': ['w'], 'quota': True}
+        calls = []
+
+        def complete(instructions, data, tokens=3000):
+            calls.append(instructions)
+            return screen(instructions, data, tokens)
+        with mock.patch.object(suggestions.llm, 'complete', side_effect=complete):
+            (_, _, st), _, i = self.deep(lambda *a, **k: quota)
+        self.assertEqual(i.call_count, 1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(st['status'], 'partial')
+        self.assertIn(suggestions.QUOTA, st['result']['warnings'])
+        self.assertEqual(len(st['result']['items']), 7)
 
     def test_expired_connection(self):
         _, _, st = self.run_batch(7, Profiles(error=youtube.ConnectionExpired('gone')))
