@@ -20,6 +20,8 @@ from service.channel_research import Research
 from service.channel_planner import ConfirmNeeded, Planner, PlannerBusy
 from service.channel_profile import Profiles
 from service.suggestions import Suggestions
+from service.schedule import Schedule
+from service.scheduler_runner import Runner
 from service.automatic_uploads import AutomaticUploads, settings as automatic_settings
 
 log = logging.getLogger('shortlist')
@@ -37,6 +39,10 @@ class API:
         self.profiles = Profiles(self.store)
         self.suggestions = Suggestions(self.store, self.profiles)
         self.automatic = AutomaticUploads(self.store,self.youtube_connections,self.youtube)
+        self.schedule = Schedule(self.store)
+        self.runner = Runner(self.store, self.youtube_connections, self.youtube)
+        if os.getenv('SHORTLIST_SCHEDULER', '1') != '0':
+            self.runner.run_forever()
 
     def __call__(self, env, start_response):
         origin = env.get('HTTP_ORIGIN', '')
@@ -69,6 +75,7 @@ class API:
                 saved = self.youtube_connections.create(raw.get('access_token'), raw.get('expires_in'))
                 self.accounts.profile(saved['channel'])
                 self.automatic.resume(saved)
+                self.runner.register(saved['channel']['id'], saved['connection_id'])
                 return respond('200 OK', saved)
             if path in ('/api/account','/api/account/import') and method == 'POST':
                 raw = self.body(env)
@@ -86,6 +93,7 @@ class API:
             if path == '/api/youtube/session' and method == 'POST':
                 saved=self.youtube_connections.restore(self.body(env).get('connection_id'))
                 self.automatic.resume(saved)
+                self.runner.register(saved['channel']['id'], saved['connection_id'])
                 return respond('200 OK',saved)
             if path == '/api/youtube/disconnect' and method == 'POST':
                 return respond('200 OK', self.youtube_connections.disconnect(self.body(env).get('connection_id')))
@@ -202,6 +210,59 @@ class API:
                         raise
                 except youtube.ConnectionExpired:
                     return respond('401 Unauthorized', {'error': 'Reconnect your channel.', 'reconnect': True})
+            if method == 'POST' and path in ('/api/schedule/propose', '/api/schedule/validate', '/api/schedule/save', '/api/schedule/list', '/api/schedule/update', '/api/schedule/cancel', '/api/schedule/recommend'):
+                owner = self.planner_owner(env)
+                if not owner:
+                    return respond('401 Unauthorized', {'error': 'Missing or invalid planner token.'})
+                raw = self.body(env)
+                name = path.rsplit('/', 1)[1]
+                if name == 'propose':
+                    return respond('200 OK', self.schedule.propose(raw.get('clips'), raw.get('start_date'), raw.get('days'), raw.get('per_day'), raw.get('times'), raw.get('tz', 'UTC'), raw.get('best_hours'), raw.get('best_hours_tz', 'local')))
+                if name in ('update', 'cancel'):
+                    slot_id = raw.get('id')
+                    if not isinstance(slot_id, str) or not re.fullmatch(r'[a-f0-9]{16}', slot_id): raise ValueError('Invalid slot id.')
+                    if name == 'cancel':
+                        if not self.schedule.cancel(slot_id, owner):
+                            return respond('404 Not Found', {'error': 'Slot not found.'})
+                        return respond('200 OK', {'ok': True})
+                    try:
+                        flags = {k: v for k, v in self.schedule._get(slot_id, owner)['metadata'].items() if k in ('made_for_kids', 'rights_confirmed')}
+                        updated = self.schedule.update(slot_id, owner, raw.get('publish_at'), raw.get('metadata'))
+                    except LookupError:
+                        return respond('404 Not Found', {'error': 'Slot not found.'})
+                    if raw.get('metadata') is not None:
+                        self.schedule_flags([slot_id], flags)
+                        updated['metadata'].update(flags)
+                    return respond('200 OK', updated)
+                slots = raw.get('slots')
+                if name in ('validate', 'save') and (not isinstance(slots, list) or len(slots) > 300 or any(not isinstance(s, dict) for s in slots)):
+                    raise ValueError('Provide at most 300 slots.')
+                if name == 'save':
+                    jobs = raw.get('jobs')
+                    if any(not isinstance(s.get('job'), str) or type(s.get('clip')) is not int or not 0 <= s['clip'] < 100 for s in slots): raise ValueError('Each slot needs a job and a clip number.')
+                    if type(raw.get('made_for_kids')) is not bool: raise ValueError('Choose whether these Shorts are made for kids.')
+                    if raw.get('confirmed') is not True: raise ValueError('Confirm you have the rights to publish these Shorts.')
+                    if not isinstance(raw.get('metadata'), dict): raise ValueError('Metadata is missing.')
+                    for job in {s['job'] for s in slots}:
+                        token = jobs.get(job) if isinstance(jobs, dict) else None
+                        if not isinstance(token, str) or len(token) > 200 or not self.store.authorized(job, token):
+                            return respond('404 Not Found', {'error': 'Project not found.'})
+                try:
+                    connection = self.youtube_connections.get(raw.get('connection_id'))
+                except youtube.ConnectionExpired:
+                    return respond('401 Unauthorized', {'error': 'Reconnect your channel.', 'reconnect': True})
+                channel_id = connection['channel']['id']
+                if name == 'validate':
+                    return respond('200 OK', self.schedule.validate(slots, channel_id, tz=raw.get('tz', 'UTC')))
+                if name == 'list':
+                    return respond('200 OK', {'slots': self.schedule.list(owner, channel_id)})
+                if name == 'recommend':
+                    profile = self.profiles.get(connection, owner)
+                    return respond('200 OK', {'best_hours': profile.get('best_hours') or [], 'best_hours_tz': profile.get('best_hours_tz', 'local'), 'basis': profile.get('best_hours_basis', '')})
+                ids = self.schedule.save(slots, owner, channel_id, raw['metadata'], raw.get('accept_warnings') is True)
+                self.schedule_flags(ids, {'made_for_kids': raw['made_for_kids'], 'rights_confirmed': True})
+                self.runner.register(channel_id, raw.get('connection_id'))
+                return respond('200 OK', {'ids': ids})
             if path=='/api/ai/niche-plan' and method=='POST':
                 raw=self.body(env)
                 niche=raw.get('niche','')
@@ -395,6 +456,15 @@ class API:
         except Exception:
             log.exception('Request failed for %s', path)
             return respond('500 Internal Server Error', {'error': 'The service could not complete this request. Please try again.'})
+
+    def schedule_flags(self, ids, flags):
+        """Keep the made-for-kids choice and rights confirmation on each slot's metadata for the runner."""
+        with self.store.connect() as db:
+            for slot_id in ids:
+                row = db.execute('SELECT metadata FROM schedule_slots WHERE id=?', (slot_id,)).fetchone()
+                meta = json.loads(row['metadata'] or '{}')
+                meta.update(flags)
+                db.execute('UPDATE schedule_slots SET metadata=? WHERE id=?', (json.dumps(meta), slot_id))
 
     @staticmethod
     def planner_owner(env):
