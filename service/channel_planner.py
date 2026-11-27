@@ -7,11 +7,21 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from service import editorial, grounded, handles, youtube_scan
+from service import editorial, grounded, handles, llm, youtube_scan
 
 logger = logging.getLogger(__name__)
 SLOT = threading.Semaphore(1)
 STALE = 900
+NO_GROUNDING = "Web search via Gemini isn't available on this AI key, so news and web feeds were used instead."
+NO_WEB_AI = "Web search via AI wasn't available, so news and web feeds were used instead."
+PACKAGE_INSTRUCTIONS = (
+    'Design a new YouTube channel from the supplied research. Return JSON with: '
+    'niche {name, why, evidence: [{title, url}]}, '
+    'formula {topics: [str], title_patterns: [str], video_length, posting_rhythm, thumbnail_style, evidence: [{title, url}]}, '
+    'names: 3-5 of {name, handle, reason}, description (under 1000 characters), keywords (at most 15 strings), '
+    'links: [{label, suggestion}], banner_idea, avatar_idea, '
+    'posting_plan {shorts_per_day: int, long_per_week: int, best_times_hint}, alternatives: 2-3 of {niche, why}. '
+    'Evidence entries must cite ONLY URLs present in the source data; never invent URLs.')
 CALLS = 3  # two grounded searches plus one structured package call
 
 
@@ -25,27 +35,6 @@ class ConfirmNeeded(ValueError):
         self.percent = percent
 
 
-SRC = {'type': 'OBJECT', 'properties': {'title': {'type': 'STRING'}, 'url': {'type': 'STRING'}}}
-STRS = {'type': 'ARRAY', 'items': {'type': 'STRING'}}
-SCHEMA = {'type': 'OBJECT', 'properties': {
-    'niche': {'type': 'OBJECT', 'properties': {'name': {'type': 'STRING'}, 'why': {'type': 'STRING'},
-                                               'evidence': {'type': 'ARRAY', 'items': SRC}}},
-    'formula': {'type': 'OBJECT', 'properties': {
-        'topics': STRS, 'title_patterns': STRS, 'video_length': {'type': 'STRING'},
-        'posting_rhythm': {'type': 'STRING'}, 'thumbnail_style': {'type': 'STRING'},
-        'evidence': {'type': 'ARRAY', 'items': SRC}}},
-    'names': {'type': 'ARRAY', 'items': {'type': 'OBJECT', 'properties': {
-        'name': {'type': 'STRING'}, 'handle': {'type': 'STRING'}, 'reason': {'type': 'STRING'}}}},
-    'description': {'type': 'STRING'}, 'keywords': STRS,
-    'links': {'type': 'ARRAY', 'items': {'type': 'OBJECT', 'properties': {
-        'label': {'type': 'STRING'}, 'suggestion': {'type': 'STRING'}}}},
-    'banner_idea': {'type': 'STRING'}, 'avatar_idea': {'type': 'STRING'},
-    'posting_plan': {'type': 'OBJECT', 'properties': {'shorts_per_day': {'type': 'INTEGER'},
-                                                      'long_per_week': {'type': 'INTEGER'},
-                                                      'best_times_hint': {'type': 'STRING'}}},
-    'alternatives': {'type': 'ARRAY', 'items': {'type': 'OBJECT', 'properties': {
-        'niche': {'type': 'STRING'}, 'why': {'type': 'STRING'}}}},
-}, 'required': ['niche', 'formula', 'names', 'description', 'keywords']}
 
 
 def _text(value, limit=500):
@@ -110,9 +99,8 @@ class Planner:
 
     def start(self, interest, confirm=False, owner=''):
         interest = _text(interest, 200)
-        key, models, _ = editorial.vision_settings()
-        if not key or not models:
-            raise ValueError('The channel planner needs a Gemini key. Add one in Settings, AI or set GEMINI_API_KEY.')
+        if not llm.available():
+            raise ValueError("AI planning isn't set up yet. Add an AI provider in Settings.")
         percent = self.estimate(interest)['percent_of_daily']
         if percent > 50 and not confirm:
             raise ConfirmNeeded(percent)
@@ -156,37 +144,43 @@ class Planner:
 
     def _pipeline(self, task, interest):
         key, models, base_url = editorial.vision_settings()
-        if not key or not models:
-            raise ValueError('The channel planner needs a Gemini key and model.')
-        model = models[0]
+        can_ground = bool(key and models)
+        model = models[0] if can_ground else None
         checked = datetime.now(timezone.utc).isoformat(timespec='seconds')
-        warnings, a, b, videos = [], None, None, []
-        partial = None
+        warnings, a, b, videos, feeds = [], None, None, [], []
+        topic = interest or 'any niche'
+        niche = interest
 
         def finish(status, message, generated=None):
             allowed = {}
-            for s in _sources(a) + _sources(b):
+            for s in _sources(a) + _sources(b) + feeds:
                 allowed.setdefault(s['url'], s)
             for v in videos:
                 allowed.setdefault(v.get('url'), {'title': _text(v.get('title'), 180), 'url': v.get('url'),
                                                   'views': v.get('views'), 'date': v.get('upload_date')})
             if not videos:
                 warnings.append('no YouTube evidence found for this niche; the plan relies on web research only')
-            result = self._validate(generated or {}, interest, a, allowed, videos, checked, warnings, status)
+            result = self._validate(generated or {}, interest, a or {'text': niche or ''}, allowed, videos,
+                                    checked, warnings, status)
             self._update(task, message, status, result)
 
+        def ground(prompt, label):
+            if not can_ground:
+                return None
+            try:
+                return grounded.search(prompt, key=key, model=model, base_url=base_url)
+            except grounded.GroundedError as error:
+                logger.warning('Grounded search %s unavailable (%s); using feeds', label, error.kind)
+                return None
+
         self._update(task, 'Searching what’s viral now…')
-        topic = interest or 'any niche'
-        try:
-            a = grounded.search('What topics and formats are going viral on YouTube right now for %s? '
-                                'Name the single most promising niche on the first line, then explain with specifics.'
-                                % topic, key=key, model=model, base_url=base_url)
-        except grounded.GroundedError as error:
-            if error.kind != 'quota':
-                raise
-            warnings.append('Gemini quota ran out during web research.')
-            return finish('partial', 'Gemini quota ran out. Showing what was gathered.')
-        niche = _niche_guess(interest, a.get('text'))
+        a = ground('What topics and formats are going viral on YouTube right now for %s? '
+                   'Name the single most promising niche on the first line, then explain with specifics.' % topic, 'A')
+        if a is None:
+            feeds += self._feeds(['%s YouTube viral' % (interest or 'trending YouTube niche')])
+            niche = interest[:80] if interest else self._pick_niche(feeds)
+        else:
+            niche = _niche_guess(interest, a.get('text'))
 
         self._update(task, 'Scanning YouTube…')
         seen = set()
@@ -198,39 +192,32 @@ class Planner:
         videos.sort(key=lambda v: v.get('views_per_day') or 0, reverse=True)
 
         self._update(task, 'Studying top channels…')
-        try:
-            b = grounded.search('What do the fastest-growing YouTube channels in %s have in common? Cover titles, '
-                                'video length, posting rhythm and thumbnails.' % niche,
-                                key=key, model=model, base_url=base_url)
-        except grounded.GroundedError as error:
-            if error.kind != 'quota':
-                raise
-            warnings.append('Gemini quota ran out while studying top channels.')
-            return finish('partial', 'Gemini quota ran out. Showing what was gathered.')
+        if a is not None:
+            b = ground('What do the fastest-growing YouTube channels in %s have in common? Cover titles, '
+                       'video length, posting rhythm and thumbnails.' % niche, 'B')
+        if a is None or b is None:
+            feeds += self._feeds(['%s fastest growing YouTube channels' % niche])
+            warnings.append(NO_GROUNDING if can_ground else NO_WEB_AI)
+        feeds[:] = list({f['url']: f for f in feeds}.values())
 
         self._update(task, 'Writing your channel package…')
-        from service.studio_runtime import configure
-        configure()
-        from studio import gemini
-        prompt = ('Design a new YouTube channel for the interest: %s.\n\nViral research:\n%s\n\nSources A:\n%s\n\n'
-                  'Top channel research:\n%s\n\nSources B:\n%s\n\nYouTube scan (top videos):\n%s\n\n'
-                  'Return 3-5 channel names with handles, 2-3 alternative niches, a description under 1000 characters '
-                  'and at most 15 keywords. Evidence entries must cite ONLY URLs listed above; never invent URLs.'
-                  % (topic, a.get('text', ''), json.dumps(_sources(a)), b.get('text', ''), json.dumps(_sources(b)),
-                     json.dumps([{k: v.get(k) for k in ('title', 'url', 'views', 'views_per_day', 'is_short')}
-                                 for v in videos[:20]])))
+        data = {'interest': topic, 'niche': niche,
+                'viral_research': (a or {}).get('text', ''), 'viral_sources': _sources(a),
+                'top_channel_research': (b or {}).get('text', ''), 'top_channel_sources': _sources(b),
+                'news_and_web_headlines': feeds[:30],
+                'youtube_scan': [{k: v.get(k) for k in ('title', 'url', 'views', 'views_per_day', 'is_short')}
+                                 for v in videos[:20]]}
         generated = None
         for _ in range(2):
             try:
-                value = gemini.generate(key, model, prompt, schema=SCHEMA, max_tokens=8192)
-                value = value[0] if isinstance(value, tuple) else value
+                value = llm.complete(PACKAGE_INSTRUCTIONS, data, tokens=8192)
                 if isinstance(value, dict) and isinstance(value.get('niche'), dict):
                     generated = value
                     break
             except Exception:
                 logger.exception('Channel planner package generation failed for task %s', task)
         if generated is None:
-            warnings.append('Gemini could not write the full channel package. Showing the research gathered.')
+            warnings.append('The AI could not write the full channel package. Showing the research gathered.')
             return finish('partial', 'Only part of the package could be written.')
 
         self._update(task, 'Checking handles…')
@@ -248,6 +235,36 @@ class Planner:
         if len(names) < 3:
             warnings.append('Fewer than three proposed handles were valid.')
         finish('complete', 'Your channel package is ready.', generated)
+
+    def _feeds(self, queries):
+        from service import research
+        out = []
+        for query in queries:
+            for kind in ('news', 'web'):
+                cache_key = 'planner-feed:%s:%s' % (kind, query.lower())
+                items = self.store.cached_research(cache_key)
+                if items is None:
+                    try:
+                        items = research.fetch_feed(kind, query)
+                        self.store.save_research(cache_key, items)
+                    except Exception:
+                        logger.warning('Planner %s feed failed', kind, exc_info=True)
+                        items = []
+                for i in items or []:
+                    if isinstance(i, dict) and isinstance(i.get('url'), str) and i['url'].startswith('http'):
+                        out.append({'title': _text(i.get('title'), 180), 'url': i['url'], 'date': _text(i.get('date'), 40)})
+        return list({f['url']: f for f in out}.values())
+
+    def _pick_niche(self, feeds):
+        try:
+            value = llm.complete('Pick one promising YouTube niche for a new channel from these headlines. '
+                                 'Return JSON {"niche": string, "queries": [2-3 YouTube search strings]}.',
+                                 {'headlines': [f['title'] for f in feeds[:30]]}, tokens=512)
+            niche = _text(value.get('niche'), 80) if isinstance(value, dict) else ''
+        except Exception:
+            logger.exception('Planner niche pick failed')
+            niche = ''
+        return niche or 'trending YouTube niche'
 
     def _validate(self, g, interest, a, allowed, videos, checked, warnings, status):
         niche = g.get('niche') if isinstance(g.get('niche'), dict) else {}

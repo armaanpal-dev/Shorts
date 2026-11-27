@@ -50,7 +50,9 @@ class PlannerTests(unittest.TestCase):
         self.search = self.patch('service.grounded.search', side_effect=self.searches)
         self.scan = self.patch('service.youtube_scan.scan', return_value=[scan_item('v1'), scan_item('v2')])
         self.check = self.patch('service.handles.check', side_effect=lambda h: {'handle': h, 'status': 'appears_free'})
-        self.generate = self.patch('studio.gemini.generate', return_value=(package(), 1, 1))
+        self.generate = self.patch('service.llm.complete', return_value=package())
+        self.available = self.patch('service.llm.available', return_value=True)
+        self.feed = self.patch('service.research.fetch_feed', return_value=[])
 
     def patch(self, target, **kw):
         if target.startswith('studio.'):
@@ -84,16 +86,16 @@ class PlannerTests(unittest.TestCase):
         self.assertTrue(any('#shorts' in c.args[0] for c in self.scan.call_args_list))
 
     def test_invented_urls_removed(self):
-        self.generate.return_value = (package('https://invented.example/x'), 1, 1)
+        self.generate.return_value = package('https://invented.example/x')
         r = self.run_plan()['result']
         self.assertNotIn('https://invented.example/x', self.urls(r))
         self.assertIn(SRC_A[0]['url'], self.urls(r))
 
-    def test_plan_without_key_raises_friendly(self):
-        with mock.patch('service.editorial.vision_settings', return_value=('', ['m'], None)):
-            with self.assertRaises(ValueError) as ctx:
-                self.planner.start('x', confirm=True)
-        self.assertIn('Gemini', str(ctx.exception))
+    def test_plan_without_provider_raises_friendly(self):
+        self.available.return_value = False
+        with self.assertRaises(ValueError) as ctx:
+            self.planner.start('x', confirm=True)
+        self.assertIn('Add an AI provider in Settings', str(ctx.exception))
         with self.store.connect() as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM planner_tasks').fetchone()[0], 0)
 
@@ -103,11 +105,54 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(st['status'], 'complete')
         self.assertIn('no YouTube evidence found', ' '.join(st['result']['warnings']))
 
-    def test_quota_midway_partial(self):
+    def test_quota_midway_uses_feeds(self):
         self.search.side_effect = [self.searches[0], GroundedError('quota', 'quota')]
         st = self.run_plan()
-        self.assertEqual(st['status'], 'partial')
+        self.assertEqual(st['status'], 'complete')
         self.assertTrue(st['result']['niche']['name'])
+        self.assertIn(channel_planner.NO_GROUNDING, st['result']['warnings'])
+
+    def test_grounding_quota_falls_back_to_feeds(self):
+        self.search.side_effect = GroundedError('quota', 'quota')
+        feed_url = 'https://news.example.com/viral'
+        self.feed.return_value = [{'title': 'Viral now', 'url': feed_url, 'source': 'X', 'date': '2026-11-26'}]
+        pkg = package(feed_url)
+        self.generate.return_value = pkg
+        st = self.run_plan()
+        self.assertEqual(st['status'], 'complete')
+        self.assertIn(feed_url, self.urls(st['result']))
+        self.assertNotIn(SRC_A[0]['url'], self.urls(st['result']))
+        self.assertIn(channel_planner.NO_GROUNDING, st['result']['warnings'])
+        self.assertEqual(self.scan.call_count, 2)
+        self.assertEqual(self.scan.call_args_list[0].args[0], 'cozy games')
+        kinds = {c.args[0] for c in self.feed.call_args_list}
+        self.assertEqual(kinds, {'news', 'web'})
+        self.assertIsNotNone(self.store.cached_research('planner-feed:news:cozy games youtube viral'))
+        calls = self.feed.call_count
+        self.run_plan()
+        self.assertEqual(self.feed.call_count, calls)
+
+    def test_grounding_and_feeds_fail_still_complete(self):
+        self.search.side_effect = GroundedError('network', 'down')
+        self.feed.side_effect = OSError('offline')
+        st = self.run_plan()
+        self.assertEqual(st['status'], 'complete')
+        self.assertIn(channel_planner.NO_GROUNDING, st['result']['warnings'])
+        self.assertTrue(st['result']['example_videos'])
+
+    def test_empty_interest_picks_niche_via_generate(self):
+        self.search.side_effect = GroundedError('quota', 'quota')
+        self.generate.side_effect = [{'niche': 'Desk setups', 'queries': ['desk']}, package()]
+        st = self.run_plan('')
+        self.assertEqual(st['status'], 'complete')
+        self.assertEqual(self.scan.call_args_list[0].args[0], 'Desk setups')
+
+    def test_plain_generate_quota_partial(self):
+        from service.llm import AIError
+        self.search.side_effect = GroundedError('quota', 'quota')
+        self.generate.side_effect = AIError('quota exhausted')
+        st = self.run_plan()
+        self.assertEqual(st['status'], 'partial')
 
     def test_partial_package(self):
         self.generate.side_effect = ValueError('invalid JSON')
@@ -127,11 +172,18 @@ class PlannerTests(unittest.TestCase):
         r = self.run_plan()['result']
         self.assertEqual([n['handle'] for n in r['names']], ['cozyone', 'cozy_two', 'cozy3'])
 
-    def test_empty_models_raises_friendly(self):
-        with mock.patch('service.editorial.vision_settings', return_value=('key', [], None)):
-            with self.assertRaises(ValueError) as ctx:
-                self.planner.start('x', confirm=True)
-        self.assertIn('Gemini', str(ctx.exception))
+    def test_no_gemini_key_completes_with_feeds(self):
+        feed_url = 'https://news.example.com/viral'
+        self.feed.return_value = [{'title': 'Viral now', 'url': feed_url, 'source': 'X', 'date': '2026-11-26'}]
+        self.generate.return_value = package(feed_url)
+        for settings in [('', ['gemini-2.5-flash'], None), ('k', [], None)]:
+            with mock.patch('service.editorial.vision_settings', return_value=settings):
+                st = self.run_plan()
+            self.assertEqual(st['status'], 'complete')
+            self.search.assert_not_called()
+            self.assertIn(channel_planner.NO_WEB_AI, st['result']['warnings'])
+            self.assertNotIn(channel_planner.NO_GROUNDING, st['result']['warnings'])
+            self.assertIn(feed_url, self.urls(st['result']))
 
     def test_confirm_needed(self):
         with mock.patch.dict(os.environ, {'GEMINI_DAILY_TOKENS': '20000'}), \
